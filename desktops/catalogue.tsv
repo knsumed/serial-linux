@@ -6,7 +6,7 @@
 # status: tested = logged into under OpenRC in tests/vm; untested = packages
 #         resolve on Fedora 45, nothing more is known
 # The first line is the default choice.
-kde	de	KDE Plasma	@kde-desktop	wayland-sessions/plasma.desktop	untested
+kde	de	KDE Plasma	@kde-desktop	wayland-sessions/plasma.desktop	tested
 cinnamon	de	Cinnamon	@cinnamon-desktop	xsessions/cinnamon.desktop	untested
 xfce	de	Xfce	@xfce-desktop	xsessions/xfce.desktop	untested
 mate	de	MATE	@mate-desktop	xsessions/mate.desktop	untested

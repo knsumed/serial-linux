@@ -10,5 +10,8 @@ Not in the list yet:
 - **GNOME** depends on systemd's user session and is not expected to work
   with OpenRC.
 
-Every desktop here is installed without a display manager of its own: the
-login screen is always sddm with the Serial Linux theme.
+The login screen is always sddm with the Serial Linux theme. Fedora's KDE
+group brings its own (Plasma Login Manager, built on systemd user units);
+it has to be disabled, sddm enabled, and `agetty.tty1` removed from the
+default runlevel because sddm's Wayland greeter needs tty1. See
+`docs/openrc-layer.md`.

@@ -30,7 +30,7 @@ class VM:
         self.log = b""
         accel = "kvm" if os.access("/dev/kvm", os.W_OK) else "tcg,thread=multi"
         cmd = [
-            "qemu-system-x86_64", "-accel", accel, "-cpu", "max", "-smp", "4", "-m", mem,
+            "qemu-system-x86_64", "-accel", accel, "-cpu", "SandyBridge", "-smp", "4", "-m", mem,
             "-kernel", os.path.join(OUT, "vmlinuz"), "-initrd", os.path.join(OUT, "initramfs.img"),
             "-append", "root=/dev/vda rw console=tty0 console=ttyS0,115200",
             "-drive", "file=%s,if=virtio,format=raw,snapshot=on" % os.path.join(OUT, "disk.img"),
@@ -199,7 +199,11 @@ def checks(vm, a):
     if a.graphical:
         graphical(vm, expect, shot)
         # the display is on the first console without a login prompt (tty7)
-        expect("switch to the first console", "echo lain | sudo -S -p '' chvt 1")
+    # A Wayland sddm owns tty1, so the text login is checked on tty2 there.
+    rc, _ = vm.run("rc-service agetty.tty1 status >/dev/null", 30)
+    tty = 1 if rc == 0 else 2
+    if a.graphical:
+        expect("switch to a text console", "echo lain | sudo -S -p '' chvt %d" % tty)
         time.sleep(5)
 
     print("--- virtual console login")
@@ -207,7 +211,7 @@ def checks(vm, a):
     time.sleep(3)
     vm.type("lain\n")
     time.sleep(8)
-    expect("lain is logged in on tty1 too", "who | grep -c 'lain *tty1'", "1")
+    expect("lain is logged in on tty%d too" % tty, "who | grep -c 'lain *tty%d'" % tty, "1")
     vm.type("lain fetch\n")
     time.sleep(15)
     shot("vm-tty-session.png")

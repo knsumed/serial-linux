@@ -28,7 +28,15 @@ RUN if [ -d /etc/sddm.conf.d ]; then \
 # Fedora's KDE group brings Plasma Login Manager, which is built on systemd
 # user units. Keep sddm as the only display manager, and skip the first-run
 # wizard (the test user already exists).
-RUN if [ -e /etc/init.d/plasmalogin ]; then rc-update del plasmalogin default; rc-update del plasma-setup default; touch /etc/plasma-setup-done; fi; true
+RUN if [ -e /etc/init.d/plasmalogin ]; then \
+        rc-update del plasmalogin default; rc-update del plasma-setup default; touch /etc/plasma-setup-done; \
+        rc-update add sddm default; \
+        install -d -o lain -g lain /home/lain/.config && \
+        printf '[General]\nShouldShow=false\n' > /home/lain/.config/plasma-welcomerc && chown lain:lain /home/lain/.config/plasma-welcomerc; \
+    fi; true
+# On Wayland sddm takes tty1 for its greeter (its unit conflicts with
+# getty@tty1), so the text login cannot sit there.
+RUN if grep -qs DisplayServer=wayland /usr/lib/sddm/sddm.conf.d/* /etc/sddm.conf.d/*; then rc-update del agetty.tty1 default; fi; true
 RUN echo '/dev/vda / ext4 defaults 0 1' > /etc/fstab && \
     ln -sf agetty /etc/init.d/agetty.ttyS0 && rc-update add agetty.ttyS0 default
 RUN kver=$(ls /lib/modules | head -1) && \

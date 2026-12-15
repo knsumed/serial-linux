@@ -124,15 +124,30 @@ On x86_64 only, with Fedora 45:
   into an i3 session registered with elogind, poweroff.
 - `tests/grub`: the GRUB theme, as a bootable menu in QEMU.
 
-The login screen is drawn in software in the test image
-(`QT_QUICK_BACKEND=software`). With Qt's OpenGL path on the emulated machine
-(no GPU, llvmpipe under QEMU's emulation) the greeter crashed with SIGSEGV in
-four automated runs, and worked in three manual ones. Whether that happens
-on real hardware is not known.
+The greeter crash seen earlier in the emulated machine is a QEMU problem,
+not ours: llvmpipe's generated code uses the AVX2 `vpgatherdd` instruction,
+which QEMU's emulation (TCG, `-cpu max`) gets wrong, and kwin and the
+greeter died with SIGSEGV inside it. The tests now emulate a CPU without
+AVX2 (`-cpu SandyBridge`). The login screen is still drawn in software in
+the test image (`QT_QUICK_BACKEND=software`) because it is faster there.
+
+KDE Plasma (Fedora's `@kde-desktop`, Wayland session) was logged into by
+hand in the VM: sddm's Wayland greeter with the Serial Linux theme, then
+kwin, plasmashell, the panel and the Welcome Center, with no systemd user
+session. Three things had to be done, which the installer must do too:
+
+- Fedora's KDE group makes Plasma Login Manager the display manager. It is
+  built on systemd user units; it is disabled, sddm is enabled instead, and
+  the first-run wizard (`plasma-setup`) is skipped.
+- With `sddm-wayland-plasma`, sddm puts its greeter on tty1 and refuses to
+  start while a getty holds it, so `agetty.tty1` is taken out of the
+  default runlevel (text logins stay on tty2 to tty6).
+- Nothing else: `startplasma-wayland` falls back to its own startup when
+  there is no systemd user manager.
 
 Not tested: installation to a disk with GRUB actually booting the system,
-real hardware, Wayland sessions (sway, Hyprland), any full desktop,
-suspend, and aarch64.
+real hardware, sway and the other desktops in the catalogue, suspend, and
+aarch64.
 
 ## OpenRC patches
 

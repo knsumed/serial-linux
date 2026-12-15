@@ -8,16 +8,21 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <a class="name" href="index.html">Serial Linux</a>
-    <nav>
-      <a href="index.html" aria-current="page">Home</a>
-      <a href="openrc.html">How it works</a>
-      <a href="screenshots.html">Screenshots</a>
-      <a href="https://github.com/knsumed/serial-linux">GitHub</a>
-    </nav>
-  </header>
-  <main>
+  <div class="window">
+    <div class="titlebar">
+      <span class="icon" aria-hidden="true"></span>
+      <span class="title">Serial Linux — Fedora with OpenRC</span>
+      <span class="caption" aria-hidden="true"><span>&#x2013;</span><span>&#x25A1;</span><span class="close">&#x2715;</span></span>
+    </div>
+    <div class="client">
+      <nav class="commands" aria-label="Pages">
+        <a href="index.html" aria-current="page">Home</a>
+        <a href="openrc.html">How it works</a>
+        <a href="screenshots.html">Screenshots</a>
+        <a href="https://github.com/knsumed/serial-linux">GitHub</a>
+      </nav>
+      <p class="address">Serial Linux &#x25B8; <b>Home</b></p>
+      <main>
     <h1>Serial Linux</h1>
     <p class="lead">Fedora, with OpenRC instead of systemd.</p>
     <p>Serial Linux is Fedora 45 underneath: the same packages, the same <code>dnf</code>, the same updates.
@@ -49,10 +54,27 @@
       <li class="no">No ISO, no real hardware, x86_64 only so far</li>
     </ul>
     <p><a href="openrc.html">How OpenRC was put on Fedora →</a></p>
-  </main>
-  <footer>
-    Serial Linux is not affiliated with the Fedora Project or Red Hat. Code under GPL-3.0-or-later.
-    The artwork shows a character from <em>Serial Experiments Lain</em> and belongs to its rights holders.
-  </footer>
+      </main>
+      <div class="statusbar">Not affiliated with the Fedora Project or Red Hat. Code under GPL-3.0-or-later.
+        The artwork shows a character from <em>Serial Experiments Lain</em> and belongs to its rights holders.</div>
+    </div>
+  </div>
+  <div class="taskbar">
+    <a class="orb" href="index.html" aria-label="Home"></a>
+    <a class="task" href="index.html" aria-current="page">Home</a>
+    <a class="task" href="openrc.html">How it works</a>
+    <a class="task" href="screenshots.html">Screenshots</a>
+    <div class="tray" id="clock" aria-hidden="true"></div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById("clock");
+      function tick() {
+        var d = new Date();
+        el.innerHTML = d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) + "<br>" + d.toLocaleDateString();
+      }
+      tick(); setInterval(tick, 30000);
+    })();
+  </script>
 </body>
 </html>

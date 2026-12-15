@@ -23,6 +23,7 @@ graphical login (SDDM) and an i3 session, and the theme.
 | `branding/` | palette, logos, artwork, SDDM and GRUB themes |
 | `installer/` | the installer's menu (`serial-install`); it does not install yet |
 | `desktops/` | the desktops and window managers the installer offers |
+| `website/` | the website: three static pages |
 | `tests/` | translator tests, container boot test, VM boot test, GRUB menu test |
 | `docs/` | notes and screenshots of each step |
 

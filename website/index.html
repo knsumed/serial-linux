@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Serial Linux — Fedora with OpenRC</title>
+  <meta name="description" content="Serial Linux is Fedora with OpenRC instead of systemd.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="name" href="index.html">Serial Linux</a>
+    <nav>
+      <a href="index.html" aria-current="page">Home</a>
+      <a href="openrc.html">How it works</a>
+      <a href="screenshots.html">Screenshots</a>
+      <a href="https://github.com/knsumed/serial-linux">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Serial Linux</h1>
+    <p class="lead">Fedora, with OpenRC instead of systemd.</p>
+    <p>Serial Linux is Fedora 45 underneath: the same packages, the same <code>dnf</code>, the same updates.
+      What changes is what starts the system. OpenRC boots the machine and runs the services, and a small
+      layer makes Fedora's packages work with it without being rebuilt.</p>
+
+    <div class="download">
+      <a class="button" aria-disabled="true" role="link">Download the ISO</a>
+      <span class="muted">Not available yet. Version 1.0 “Present Day” is in development.</span>
+    </div>
+
+    <h2>What you get</h2>
+    <ul>
+      <li>OpenRC as the init system, on an unmodified Fedora package set.</li>
+      <li>An installer in the console that lets you pick a desktop: KDE Plasma by default, or Cinnamon,
+        Xfce, MATE, i3, bspwm or Sway.</li>
+      <li>One command for everyday things: <code>lain install</code>, <code>lain update</code>,
+        <code>lain start sshd</code>.</li>
+      <li>btrfs with snapshots, GRUB, and a theme from boot menu to desktop.</li>
+    </ul>
+
+    <h2>Where it stands</h2>
+    <ul class="status">
+      <li class="yes">Boots a real Fedora kernel under OpenRC in a virtual machine</li>
+      <li class="yes">Console login, graphical login screen, an i3 session</li>
+      <li class="yes">Installing a package gives a working OpenRC service</li>
+      <li class="no">The installer shows its menu but does not install yet</li>
+      <li class="no">KDE Plasma and the other desktops are not tested yet</li>
+      <li class="no">No ISO, no real hardware, x86_64 only so far</li>
+    </ul>
+    <p><a href="openrc.html">How OpenRC was put on Fedora →</a></p>
+  </main>
+  <footer>
+    Serial Linux is not affiliated with the Fedora Project or Red Hat. Code under GPL-3.0-or-later.
+    The artwork shows a character from <em>Serial Experiments Lain</em> and belongs to its rights holders.
+  </footer>
+</body>
+</html>

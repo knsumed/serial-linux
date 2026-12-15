@@ -1,0 +1,10 @@
+#!/usr/bin/openrc-run
+# User service: started for each user at login by "openrc --user".
+
+description="PipeWire session and policy manager"
+supervisor=supervise-daemon
+command=/usr/bin/wireplumber
+
+depend() {
+	need pipewire
+}

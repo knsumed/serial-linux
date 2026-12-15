@@ -1,0 +1,7 @@
+#%PAM-1.0
+# PAM stack of the per-user OpenRC session (openrc-user). It needs what a
+# login gets: the environment and a runtime directory from the login manager.
+account    required     pam_permit.so
+session    required     pam_env.so
+session    required     pam_limits.so
+-session   optional     pam_systemd.so class=background

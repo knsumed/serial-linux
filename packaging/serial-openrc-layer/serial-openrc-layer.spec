@@ -1,5 +1,5 @@
 Name:           serial-openrc-layer
-Version:        0.3.0
+Version:        0.4.0
 Release:        1%{?dist}
 Summary:        Makes a Fedora system boot and manage services with OpenRC
 
@@ -15,6 +15,7 @@ Requires:       hostname
 Requires:       /usr/bin/awk
 Requires:       /usr/bin/systemd-tmpfiles
 Requires:       dbus-daemon
+Requires:       authselect
 Recommends:     systemd-udev
 
 %description
@@ -39,16 +40,25 @@ simply never started.
 install -d %{buildroot}%{_bindir} %{buildroot}%{_libexecdir}/serial-openrc \
     %{buildroot}%{_prefix}/lib/serial-openrc/real %{buildroot}%{_sysconfdir}/init.d \
     %{buildroot}%{_sysconfdir}/serial-openrc
-install -m 755 bin/serial-unit2rc bin/serial-rc-sync bin/serial-openrc-divert bin/lain %{buildroot}%{_bindir}/
+install -m 755 bin/serial-unit2rc bin/serial-rc-sync bin/serial-openrc-divert bin/serial-openrc-pam bin/lain %{buildroot}%{_bindir}/
 install -m 755 bin/systemctl %{buildroot}%{_libexecdir}/serial-openrc/systemctl
 install -m 755 init.d/* %{buildroot}%{_sysconfdir}/init.d/
 install -m 644 share/unit2rc.skip %{buildroot}%{_prefix}/lib/serial-openrc/
 cp -a quirks %{buildroot}%{_prefix}/lib/serial-openrc/
+# per-user services, and their default runlevel for accounts created later
+install -d %{buildroot}%{_sysconfdir}/user/init.d %{buildroot}%{_sysconfdir}/pam.d \
+    %{buildroot}%{_sysconfdir}/skel/.config/rc/runlevels/default
+install -m 755 user/init.d/* %{buildroot}%{_sysconfdir}/user/init.d/
+install -m 644 pam/openrc-user %{buildroot}%{_sysconfdir}/pam.d/openrc-user
+for s in pipewire wireplumber pipewire-pulse; do
+    ln -s %{_sysconfdir}/user/init.d/$s %{buildroot}%{_sysconfdir}/skel/.config/rc/runlevels/default/$s
+done
 install -d %{buildroot}%{_prefix}/lib/dracut/modules.d
 cp -a dracut/99serial-openrc %{buildroot}%{_prefix}/lib/dracut/modules.d/
 
 %post
 %{_bindir}/serial-openrc-divert apply || :
+%{_bindir}/serial-openrc-pam apply || :
 if [ "$1" -eq 1 ]; then
     for s in tmpfiles-dev udev udev-trigger udev-settle; do rc-update -q add $s sysinit || :; done
     for s in machine-id tmpfiles-setup; do rc-update -q add $s boot || :; done
@@ -76,6 +86,7 @@ fi
 %preun
 if [ "$1" -eq 0 ]; then
     %{_bindir}/serial-openrc-divert restore || :
+    %{_bindir}/serial-openrc-pam restore || :
 fi
 
 # systemd puts its own systemctl and init back on every install or update.
@@ -96,10 +107,14 @@ fi
 %{_bindir}/serial-unit2rc
 %{_bindir}/serial-rc-sync
 %{_bindir}/serial-openrc-divert
+%{_bindir}/serial-openrc-pam
 %{_bindir}/lain
 %{_libexecdir}/serial-openrc
 %{_prefix}/lib/serial-openrc
 %dir %{_sysconfdir}/serial-openrc
+%{_sysconfdir}/user
+%config(noreplace) %{_sysconfdir}/pam.d/openrc-user
+%{_sysconfdir}/skel/.config/rc
 %{_prefix}/lib/dracut/modules.d/99serial-openrc
 %{_sysconfdir}/init.d/dbus
 %{_sysconfdir}/init.d/machine-id
@@ -110,6 +125,10 @@ fi
 %{_sysconfdir}/init.d/tmpfiles-setup
 
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.4.0-1
+- Per-user OpenRC services started at login (pam_openrc), with PipeWire,
+  WirePlumber and pipewire-pulse enabled for new accounts
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.3.0-1
 - dracut module: the initramfs keeps the real systemctl and hands over to openrc-init
 

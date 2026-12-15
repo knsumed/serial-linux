@@ -35,6 +35,7 @@ class VM:
             "-append", "root=/dev/vda rw console=tty0 console=ttyS0,115200",
             "-drive", "file=%s,if=virtio,format=raw,snapshot=on" % os.path.join(OUT, "disk.img"),
             "-display", "none", "-vga", "std", "-nic", "none",
+            "-audiodev", "none,id=snd", "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd",
             "-serial", "unix:%s,server=on,wait=off" % self.ser_path,
             "-qmp", "unix:%s,server=on,wait=off" % self.qmp_path,
         ]
@@ -219,6 +220,24 @@ def checks(vm, a):
         no("poweroff did not turn the machine off")
 
 
+def sound(vm, expect):
+    """PipeWire as per-user OpenRC services, and the Bluetooth daemon."""
+    print("--- sound and bluetooth")
+    rc, _ = vm.run("command -v pipewire >/dev/null", 30)
+    if rc != 0:
+        return print("skip (pipewire is not in the image)")
+    expect("the user's OpenRC session is running", "rc-service user.lain status >/dev/null")
+    for s in ("pipewire", "wireplumber", "pipewire-pulse"):
+        expect("user service %s is started" % s, "rc-service --user %s status >/dev/null" % s)
+    expect("PipeWire answers", "wpctl status | grep -q PipeWire", timeout=60)
+    expect("PulseAudio clients get PipeWire", "pactl info | grep -q 'Server Name: PulseAudio (on PipeWire'", timeout=60)
+    expect("the sound card is an output", "wpctl status | sed -n '/Sinks:/,/Sources:/p' | grep -qi 'audio\\|analog\\|hda'", timeout=60)
+    expect("bluetooth service is running", "rc-service bluetooth status >/dev/null")
+    expect("BlueZ is on the system bus",
+           "dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus "
+           "org.freedesktop.DBus.NameHasOwner string:org.bluez | grep -q 'boolean true'")
+
+
 def graphical(vm, expect, shot):
     loginctl = "/usr/libexec/elogind-tools/loginctl"
     print("--- graphical login")
@@ -255,6 +274,7 @@ def graphical(vm, expect, shot):
     expect("the session has a runtime directory", "test -d /run/user/$(id -u)")
     time.sleep(45)
     shot("vm-session.png")
+    sound(vm, expect)
     if fails:
         sudo = "echo lain | sudo -S -p '' "
         for c in ("tail -n 60 /root/journal.log", "sh -c 'grep -E \"EE|WW\" /var/log/Xorg.0.log | tail -n 20'",

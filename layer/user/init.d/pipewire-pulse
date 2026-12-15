@@ -1,0 +1,11 @@
+#!/usr/bin/openrc-run
+# User service: started for each user at login by "openrc --user".
+
+description="PulseAudio server on top of PipeWire"
+supervisor=supervise-daemon
+command=/usr/bin/pipewire-pulse
+
+depend() {
+	need pipewire
+	use wireplumber
+}

@@ -10,6 +10,7 @@ RUN dnf -y install kernel-core kernel-modules dracut systemd systemd-udev util-l
         e2fsprogs tar procps-ng iproute kbd less sudo fastfetch && \
     dnf -y ${DNF_OPTS} install serial-openrc-layer serial-branding ${EXTRA_PACKAGES} && dnf clean all
 # Test accounts. Never ship these.
+# (useradd copies /etc/skel, which enables the user's sound services)
 RUN useradd -m -G wheel lain && echo 'lain:lain' | chpasswd && echo 'root:root' | chpasswd
 # With i3 in the image, give the test user a ready session showing the wallpaper.
 RUN if [ -f /etc/i3/config ]; then \
@@ -17,6 +18,9 @@ RUN if [ -f /etc/i3/config ]; then \
         { cat /etc/i3/config; echo 'exec --no-startup-id feh --bg-fill /usr/share/backgrounds/serial-linux/wallpaper.png'; } \
             > /home/lain/.config/i3/config && chown lain:lain /home/lain/.config/i3/config; \
     fi
+# Under emulation without a GPU the greeter's OpenGL path (llvmpipe) is slow
+# and has crashed; draw it in software here. Real installs are not changed.
+RUN if [ -d /etc/sddm.conf.d ]; then printf '[General]\nGreeterEnvironment=QT_QUICK_BACKEND=software\n' > /etc/sddm.conf.d/90-test-vm.conf; fi
 RUN echo '/dev/vda / ext4 defaults 0 1' > /etc/fstab && \
     ln -sf agetty /etc/init.d/agetty.ttyS0 && rc-update add agetty.ttyS0 default
 RUN kver=$(ls /lib/modules | head -1) && \

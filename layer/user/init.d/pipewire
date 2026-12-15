@@ -1,0 +1,11 @@
+#!/usr/bin/openrc-run
+# User service: started for each user at login by "openrc --user".
+
+description="PipeWire multimedia server"
+supervisor=supervise-daemon
+command=/usr/bin/pipewire
+
+depend() {
+	# D-Bus session bus, when the session has one as a user service
+	use dbus
+}

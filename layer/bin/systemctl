@@ -81,10 +81,16 @@ if [ "$user" = 1 ]; then
     esac
 fi
 
-# Offline operation on another root: let that root's own systemctl do it.
+# Offline operation on another root. A root with this layer gets its own
+# systemctl, so that OpenRC is told. Any other root (dracut building an
+# initramfs, a plain Fedora tree) is systemd's business: the real systemctl
+# edits its symlinks from outside.
 if [ -n "$root" ] && [ "$root" != / ]; then
-    [ -x "$root/usr/bin/systemctl" ] || exit 0
-    exec chroot "$root" /usr/bin/systemctl "$verb" "$@"
+    if [ -x "$root/usr/lib/serial-openrc/real/systemctl" ]; then
+        exec chroot "$root" /usr/bin/systemctl "$verb" "$@"
+    fi
+    [ -x /usr/lib/serial-openrc/real/systemctl ] || exit 0
+    exec /usr/lib/serial-openrc/real/systemctl --root "$root" "$verb" "$@"
 fi
 
 # ---- unit names -----------------------------------------------------------

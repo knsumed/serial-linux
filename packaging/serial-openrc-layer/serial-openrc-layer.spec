@@ -1,5 +1,5 @@
 Name:           serial-openrc-layer
-Version:        0.4.1
+Version:        0.4.2
 Release:        1%{?dist}
 Summary:        Makes a Fedora system boot and manage services with OpenRC
 
@@ -12,6 +12,7 @@ Requires:       openrc
 Requires:       util-linux
 # OpenRC's hostname service calls it
 Requires:       hostname
+Requires:       diffutils
 Requires:       /usr/bin/awk
 Requires:       /usr/bin/systemd-tmpfiles
 Requires:       dbus-daemon
@@ -125,6 +126,11 @@ fi
 %{_sysconfdir}/init.d/tmpfiles-setup
 
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.4.2-1
+- Requires diffutils (serial-rc-sync uses cmp)
+- systemctl --root on a tree without this layer uses the real systemctl
+  (dracut building an initramfs)
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.4.1-1
 - Do not start D-Bus activated services (dbus-*.service aliases) at boot
 

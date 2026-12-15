@@ -23,17 +23,22 @@ def no(msg):
 
 
 class VM:
-    def __init__(self, mem=os.environ.get("VM_MEM", "3072")):
+    def __init__(self, disk=None, mem=os.environ.get("VM_MEM", "3072")):
         self.dir = tempfile.mkdtemp(prefix="serial-vm-")
         self.ser_path = os.path.join(self.dir, "serial")
         self.qmp_path = os.path.join(self.dir, "qmp")
         self.log = b""
         accel = "kvm" if os.access("/dev/kvm", os.W_OK) else "tcg,thread=multi"
+        if disk:
+            # an installed system: the firmware starts GRUB from the disk
+            boot = ["-drive", "file=%s,if=virtio,format=raw,snapshot=on" % disk]
+        else:
+            boot = ["-kernel", os.path.join(OUT, "vmlinuz"), "-initrd", os.path.join(OUT, "initramfs.img"),
+                    "-append", "root=/dev/vda rw console=tty0 console=ttyS0,115200",
+                    "-drive", "file=%s,if=virtio,format=raw,snapshot=on" % os.path.join(OUT, "disk.img")]
         cmd = [
             "qemu-system-x86_64", "-accel", accel, "-cpu", "SandyBridge", "-smp", "4", "-m", mem,
-            "-kernel", os.path.join(OUT, "vmlinuz"), "-initrd", os.path.join(OUT, "initramfs.img"),
-            "-append", "root=/dev/vda rw console=tty0 console=ttyS0,115200",
-            "-drive", "file=%s,if=virtio,format=raw,snapshot=on" % os.path.join(OUT, "disk.img"),
+            *boot,
             "-display", "none", "-vga", "std", "-nic", "none",
             "-audiodev", "none,id=snd", "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd",
             "-serial", "unix:%s,server=on,wait=off" % self.ser_path,
@@ -141,8 +146,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shots", help="directory for screenshots")
     ap.add_argument("--graphical", action="store_true", help="also check the display manager")
+    ap.add_argument("--disk", help="boot this installed disk image instead of out/vm (see tests/install)")
     a = ap.parse_args()
-    vm = VM()
+    vm = VM(a.disk)
     try:
         checks(vm, a)
     finally:
@@ -157,6 +163,9 @@ def checks(vm, a):
             os.makedirs(a.shots, exist_ok=True)
             vm.shot(os.path.join(a.shots, name))
 
+    if a.disk:
+        time.sleep(20)
+        shot("vm-grub.png")
     print("--- boot")
     if vm.wait(r"OpenRC [\d.]+ is starting up", 600) is None:
         return no("OpenRC never started (kernel or initramfs problem)")

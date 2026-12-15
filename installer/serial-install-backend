@@ -1,0 +1,315 @@
+#!/usr/bin/env python3
+"""Install Serial Linux on a disk from the answers of serial-install.
+
+    serial-install-backend ANSWERS.json
+
+ANSWERS.json is what serial-install writes. Extra keys, for tests and for
+building images, are read too:
+
+    repo       URL or directory of the Serial Linux packages
+               (default: /opt/serial-repo when it exists)
+    releasever Fedora release to install (default: the running one)
+    dnf_opts   list of extra dnf options
+    firmware   "efi" or "bios" (default: what this machine booted with)
+    console    a serial port, such as "ttyS0", that gets kernel messages and
+               a login prompt as well
+
+Everything on the chosen disk is erased. Must run as root.
+"""
+import json, os, re, shutil, subprocess, sys, time
+
+TARGET = "/mnt/serial-install"
+CATALOGUE = [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "desktops", "catalogue.tsv"),
+             "/usr/share/serial-linux/desktops.tsv"]
+
+BASE = """kernel kernel-modules dracut grub2-tools grub2-tools-extra btrfs-progs dosfstools e2fsprogs
+    systemd systemd-udev util-linux shadow-utils passwd sudo kbd less iproute procps-ng hostname
+    dnf5 rpm glibc-all-langpacks tzdata vim-minimal fastfetch which tar
+    NetworkManager NetworkManager-wifi wpa_supplicant linux-firmware
+    serial-openrc-layer serial-branding serial-branding-grub elogind
+    pipewire wireplumber pipewire-pulseaudio pipewire-utils bluez""".split()
+BIOS = ["grub2-pc", "grub2-pc-modules"]
+EFI = ["grub2-efi-x64", "grub2-efi-x64-modules", "shim-x64", "efibootmgr"]
+DEVTOOLS = ["git", "gcc", "gcc-c++", "make", "gdb", "pkgconf-pkg-config", "patch"]
+GRAPHICS = {
+    "auto": ["mesa-dri-drivers", "mesa-vulkan-drivers"],
+    "intel": ["mesa-dri-drivers", "mesa-vulkan-drivers", "intel-media-driver"],
+    "amd": ["mesa-dri-drivers", "mesa-vulkan-drivers"],
+    "nvidia": ["mesa-dri-drivers", "mesa-vulkan-drivers"],
+    "vm": ["mesa-dri-drivers"],
+}
+BROWSERS = {"waterfox": "net.waterfox.waterfox", "helium": "net.imput.helium"}
+FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
+
+
+def say(msg):
+    print("\n==> " + msg, flush=True)
+
+
+def run(*cmd, chroot=False, check=True, stdin=None, quiet=False):
+    cmd = [str(c) for c in cmd]
+    if chroot:
+        cmd = ["chroot", TARGET] + cmd
+    if not quiet:
+        print("  $ " + " ".join(cmd), flush=True)
+    p = subprocess.run(cmd, input=stdin, text=True)
+    if check and p.returncode != 0:
+        raise SystemExit("serial-install: '%s' failed (exit %d)" % (" ".join(cmd[:4]), p.returncode))
+    return p.returncode
+
+
+def out(*cmd):
+    return subprocess.run([str(c) for c in cmd], capture_output=True, text=True).stdout.strip()
+
+
+def write(path, text, mode=0o644):
+    path = TARGET + path
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as f:
+        f.write(text)
+    os.chmod(path, mode)
+
+
+def desktop(ident):
+    for path in CATALOGUE:
+        if os.path.exists(path):
+            for line in open(path):
+                f = line.rstrip("\n").split("\t")
+                if len(f) >= 5 and f[0] == ident:
+                    return {"packages": f[3].split(), "session": f[4]}
+    raise SystemExit("serial-install: unknown desktop '%s'" % ident)
+
+
+def partition_nodes(disk):
+    """Device paths of the disk's partitions, in order.
+
+    Without udev (a container) the nodes are not made for us."""
+    run("partx", "-u", disk, check=False, quiet=True)
+    if shutil.which("udevadm"):
+        run("udevadm", "settle", "--timeout=10", check=False, quiet=True)
+    name = os.path.basename(os.path.realpath(disk))
+    nodes = []
+    for _ in range(20):
+        parts = sorted((p for p in os.listdir("/sys/class/block/" + name) if p.startswith(name)),
+                       key=lambda p: int(re.search(r"(\d+)$", p).group(1)))
+        if len(parts) >= 3:
+            break
+        time.sleep(0.5)
+    else:
+        raise SystemExit("serial-install: the kernel does not see the new partitions on " + disk)
+    for p in parts:
+        node = "/dev/" + p
+        if not os.path.exists(node):
+            major, minor = open("/sys/class/block/%s/dev" % p).read().strip().split(":")
+            os.mknod(node, 0o660 | 0o060000, os.makedev(int(major), int(minor)))
+        nodes.append(node)
+    return nodes
+
+
+def prepare_disk(cfg, firmware):
+    disk = cfg["disk"]
+    say("Erasing %s" % disk)
+    run("wipefs", "-a", disk)
+    # 1: BIOS boot (lets the same disk start on old firmware), 2: EFI, 3: system
+    script = ("label: gpt\n"
+              "size=1MiB, type=21686148-6449-6E6F-744E-656564454649, name=bios\n"
+              "size=1GiB, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=efi\n"
+              "type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=serial\n")
+    run("sfdisk", "--quiet", disk, stdin=script)
+    _, esp, root = partition_nodes(disk)[:3]
+    run("mkfs.vfat", "-F", "32", "-n", "EFI", esp)
+    run("mkfs.btrfs", "-q", "-f", "-L", "serial", root)
+
+    os.makedirs(TARGET, exist_ok=True)
+    run("mount", root, TARGET)
+    subvols = ["@", "@home", "@snapshots"] + (["@swap"] if cfg["swap"] == "file" else [])
+    for sv in subvols:
+        run("btrfs", "subvolume", "create", "%s/%s" % (TARGET, sv), quiet=True)
+    run("umount", TARGET)
+
+    opts = "noatime,compress=zstd:1"
+    run("mount", "-o", opts + ",subvol=@", root, TARGET)
+    mounts = [("/home", "@home"), ("/.snapshots", "@snapshots")] + ([("/swap", "@swap")] if cfg["swap"] == "file" else [])
+    for where, sv in mounts:
+        os.makedirs(TARGET + where, exist_ok=True)
+        run("mount", "-o", (opts if sv != "@swap" else "noatime") + ",subvol=" + sv, root, TARGET + where)
+    os.makedirs(TARGET + "/boot/efi", exist_ok=True)
+    # A BIOS installation does not use the EFI partition; it is only there
+    # so that the disk can be moved to EFI later.
+    if run("mount", esp, TARGET + "/boot/efi", check=firmware == "efi") != 0:
+        print("  (the EFI partition could not be mounted here; continuing, this is a BIOS installation)")
+
+    uuid, esp_uuid = out("blkid", "-s", "UUID", "-o", "value", root), out("blkid", "-s", "UUID", "-o", "value", esp)
+    fstab = "UUID=%s / btrfs %s,subvol=@ 0 0\n" % (uuid, opts)
+    for where, sv in mounts:
+        fstab += "UUID=%s %s btrfs %s,subvol=%s 0 0\n" % (uuid, where, opts if sv != "@swap" else "noatime", sv)
+    fstab += "UUID=%s /boot/efi vfat umask=0077,shortname=winnt 0 2\n" % esp_uuid
+    if cfg["swap"] == "file":
+        fstab += "/swap/swapfile none swap defaults 0 0\n"
+    return uuid, fstab
+
+
+def pseudo(mount):
+    for fs, where in (("proc", "/proc"), ("sysfs", "/sys"), ("devtmpfs", "/dev"), ("devpts", "/dev/pts"), ("tmpfs", "/run")):
+        if mount:
+            os.makedirs(TARGET + where, exist_ok=True)
+            run("mount", "-t", fs, fs, TARGET + where, quiet=True)
+    if mount and os.path.isdir("/sys/firmware/efi/efivars"):
+        run("mount", "-t", "efivarfs", "efivarfs", TARGET + "/sys/firmware/efi/efivars", check=False, quiet=True)
+    if not mount:
+        run("umount", "-R", TARGET, check=False)
+
+
+def install_packages(cfg, firmware):
+    de = desktop(cfg["desktop"])
+    pkgs = BASE + (EFI if firmware == "efi" else BIOS) + GRAPHICS.get(cfg["graphics"], GRAPHICS["auto"])
+    pkgs += de["packages"] + ["sddm", "serial-branding-sddm"]
+    if cfg["desktop"] == "kde":
+        pkgs += ["serial-branding-kde"]
+    if de["session"].startswith("xsessions/"):
+        pkgs += ["sddm-x11", "xorg-x11-server-Xorg", "xorg-x11-drv-libinput", "xorg-x11-xauth"]
+    if cfg["devtools"] == "yes":
+        pkgs += DEVTOOLS
+    if cfg["browser"] in BROWSERS:
+        pkgs += ["flatpak"]
+
+    repo = cfg.get("repo") or ("/opt/serial-repo" if os.path.isdir("/opt/serial-repo") else "")
+    if not repo:
+        raise SystemExit("serial-install: no Serial Linux package repository (set \"repo\" in the answers)")
+    url = repo if "://" in repo else "file://" + os.path.abspath(repo)
+    releasever = str(cfg.get("releasever") or out("rpm", "-E", "%fedora"))
+    say("Installing %d package names with dnf (this is the long part)" % len(pkgs))
+    run("dnf", "-y", "--installroot=" + TARGET, "--use-host-config", "--releasever=" + releasever,
+        "--repofrompath=serial," + url, "--setopt=serial.gpgcheck=0", *cfg.get("dnf_opts", []),
+        "install", *pkgs)
+    return de, url
+
+
+def configure(cfg, de, repo_url, fstab):
+    say("Configuring the system")
+    write("/etc/fstab", fstab)
+    write("/etc/hostname", cfg["hostname"] + "\n")
+    write("/etc/hosts", "127.0.0.1 localhost %s\n::1 localhost %s\n" % (cfg["hostname"], cfg["hostname"]))
+    write("/etc/locale.conf", "LANG=%s\n" % cfg["language"])
+    write("/etc/vconsole.conf", "KEYMAP=%s\n" % cfg["keyboard"])
+    write("/etc/X11/xorg.conf.d/00-keyboard.conf",
+          'Section "InputClass"\n    Identifier "system-keyboard"\n    MatchIsKeyboard "on"\n'
+          '    Option "XkbLayout" "%s"\nEndSection\n' % cfg["keyboard"])
+    zone = "/usr/share/zoneinfo/" + cfg["timezone"]
+    if os.path.exists(TARGET + zone):
+        if os.path.lexists(TARGET + "/etc/localtime"):
+            os.unlink(TARGET + "/etc/localtime")
+        os.symlink(".." + zone, TARGET + "/etc/localtime")
+    if not os.path.exists(TARGET + "/etc/machine-id") or not open(TARGET + "/etc/machine-id").read().strip():
+        run("systemd-machine-id-setup", "--root=" + TARGET, check=False, quiet=True)
+    # Only a network repository is of use after the installation.
+    if repo_url.startswith(("http://", "https://")):
+        write("/etc/yum.repos.d/serial-linux.repo",
+              "[serial]\nname=Serial Linux\nbaseurl=%s\nenabled=1\ngpgcheck=0\n" % repo_url)
+
+    say("Accounts")
+    if cfg["root_password"]:
+        run("chpasswd", chroot=True, stdin="root:%s\n" % cfg["root_password"], quiet=True)
+    else:
+        run("passwd", "-l", "root", chroot=True, quiet=True)
+    if cfg["user"]:
+        groups = ["-G", "wheel"] if cfg["user_admin"] == "yes" else []
+        run("useradd", "-m", *groups, cfg["user"], chroot=True)
+        run("chpasswd", chroot=True, stdin="%s:%s\n" % (cfg["user"], cfg["user_password"]), quiet=True)
+
+    say("Services")
+    run("serial-rc-sync", "--adopt", chroot=True, check=False)
+    svc = lambda *a: run("rc-update", *a, chroot=True, check=False, quiet=True)
+    svc("add", "sddm", "default")
+    svc("add", "NetworkManager", "default")
+    if os.path.exists(TARGET + "/etc/init.d/plasmalogin"):
+        # Plasma Login Manager is built on systemd user units; sddm is ours.
+        svc("del", "plasmalogin", "default")
+        svc("del", "plasma-setup", "default")
+        write("/etc/plasma-setup-done", "")
+    confs = out("sh", "-c", "cat %s/usr/lib/sddm/sddm.conf.d/* %s/etc/sddm.conf.d/* 2>/dev/null" % (TARGET, TARGET))
+    if "DisplayServer=wayland" in confs:
+        svc("del", "agetty.tty1", "default")      # sddm's Wayland greeter takes tty1
+
+    if cfg.get("console"):
+        os.symlink("agetty", TARGET + "/etc/init.d/agetty." + cfg["console"])
+        svc("add", "agetty." + cfg["console"], "default")
+
+    if cfg["swap"] == "file":
+        mem = int(re.search(r"MemTotal:\s+(\d+)", open("/proc/meminfo").read()).group(1)) // 1024
+        run("btrfs", "filesystem", "mkswapfile", "--size", "%dm" % min(max(mem, 1024), 8192), TARGET + "/swap/swapfile")
+
+
+def bootloader(cfg, firmware, uuid):
+    say("Boot loader (%s)" % firmware)
+    args = "console=tty0 console=%s,115200" % cfg["console"] if cfg.get("console") else "quiet"
+    write("/etc/kernel/cmdline", "root=UUID=%s rootflags=subvol=@ rw %s\n" % (uuid, args))
+    write("/etc/default/grub",
+          'GRUB_TIMEOUT=5\nGRUB_DISTRIBUTOR="Serial Linux"\nGRUB_DEFAULT=saved\nGRUB_DISABLE_SUBMENU=true\n'
+          'GRUB_TERMINAL_OUTPUT="gfxterm"\nGRUB_GFXMODE=auto\nGRUB_THEME="/usr/share/grub/themes/serial/theme.txt"\n'
+          'GRUB_CMDLINE_LINUX="rootflags=subvol=@ %s"\nGRUB_DISABLE_RECOVERY="true"\nGRUB_ENABLE_BLSCFG=true\n' % args)
+    write("/etc/dracut.conf.d/10-serial.conf", 'hostonly="no"\nadd_drivers+=" btrfs "\n')
+    for kver in sorted(os.listdir(TARGET + "/lib/modules")):
+        run("kernel-install", "add", kver, "/lib/modules/%s/vmlinuz" % kver, chroot=True, check=False)
+        if not any(kver in f for f in os.listdir(TARGET + "/boot") if f.startswith("initramfs")):
+            # kernel-install did not do it (no plugin ran in the chroot)
+            if not os.path.exists(TARGET + "/boot/vmlinuz-" + kver):
+                shutil.copy(TARGET + "/lib/modules/%s/vmlinuz" % kver, TARGET + "/boot/vmlinuz-" + kver)
+            run("dracut", "--force", "/boot/initramfs-%s.img" % kver, kver, chroot=True)
+    if firmware == "efi":
+        # Fedora's signed GRUB looks for its configuration next to itself.
+        write("/boot/efi/EFI/fedora/grub.cfg",
+              "search --no-floppy --fs-uuid --set=dev %s\nset prefix=($dev)/@/boot/grub2\n"
+              "export $prefix\nconfigfile $prefix/grub.cfg\n" % uuid, 0o700)
+        run("efibootmgr", "-c", "-d", cfg["disk"], "-p", "2", "-L", "Serial Linux", "-l", "\\EFI\\fedora\\shimx64.efi",
+            chroot=True, check=False)
+    else:
+        run("grub2-install", "--target=i386-pc", cfg["disk"], chroot=True)
+    run("grub2-mkconfig", "-o", "/boot/grub2/grub.cfg", chroot=True)
+
+
+def extras(cfg):
+    if cfg["browser"] in BROWSERS:
+        say("Web browser (Flatpak)")
+        ok = run("flatpak", "remote-add", "--system", "--if-not-exists", "flathub", FLATHUB, chroot=True, check=False) == 0
+        ok = ok and run("flatpak", "install", "--system", "-y", "--noninteractive", "flathub", BROWSERS[cfg["browser"]],
+                        chroot=True, check=False) == 0
+        if not ok:
+            print("  The browser could not be installed now. After the first boot:\n"
+                  "    flatpak install flathub " + BROWSERS[cfg["browser"]])
+    if cfg["snapshots"] == "yes":
+        say("First snapshot")
+        run("btrfs", "subvolume", "snapshot", "-r", TARGET, TARGET + "/.snapshots/fresh-install", check=False)
+
+
+def main():
+    if len(sys.argv) != 2 or sys.argv[1] in ("-h", "--help"):
+        print(__doc__.strip())
+        return 2
+    cfg = json.load(open(sys.argv[1]))
+    if os.geteuid() != 0:
+        raise SystemExit("serial-install: must run as root")
+    if cfg.get("partitioning") != "auto":
+        raise SystemExit("serial-install: manual partitioning is not supported yet")
+    if not cfg.get("disk") or not os.path.exists(cfg["disk"]):
+        raise SystemExit("serial-install: no such disk: %r" % cfg.get("disk"))
+    if not cfg.get("user") and not cfg.get("root_password"):
+        raise SystemExit("serial-install: nobody could log in: set a user or a root password")
+    firmware = cfg.get("firmware") or ("efi" if os.path.isdir("/sys/firmware/efi") else "bios")
+
+    uuid, fstab = prepare_disk(cfg, firmware)
+    try:
+        de, repo_url = install_packages(cfg, firmware)
+        pseudo(True)
+        configure(cfg, de, repo_url, fstab)
+        bootloader(cfg, firmware, uuid)
+        extras(cfg)
+    finally:
+        run("sync", quiet=True)
+        pseudo(False)
+    say("Serial Linux is installed on %s. Remove the installation medium and reboot." % cfg["disk"])
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

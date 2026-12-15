@@ -11,10 +11,10 @@ graphical login (SDDM) and an i3 session, and the theme.
 |---|---|---|
 | ![GRUB](docs/screenshots/06-grub.png) | ![SDDM](docs/screenshots/07-sddm.png) | ![i3](docs/screenshots/08-session.png) |
 
-KDE Plasma, the main desktop, also starts under OpenRC in the VM (logged
-into by hand; stock Fedora look, not themed yet):
+KDE Plasma, the main desktop, with the Serial Linux colours and wallpaper
+(`serial-branding-kde`), under OpenRC in the VM:
 
-![KDE Plasma](docs/screenshots/14-kde-plasma.png)
+![KDE Plasma](docs/screenshots/15-kde-serial-theme.png)
 
 ## What is here
 

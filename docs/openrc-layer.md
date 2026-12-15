@@ -131,8 +131,8 @@ greeter died with SIGSEGV inside it. The tests now emulate a CPU without
 AVX2 (`-cpu SandyBridge`). The login screen is still drawn in software in
 the test image (`QT_QUICK_BACKEND=software`) because it is faster there.
 
-KDE Plasma (Fedora's `@kde-desktop`, Wayland session) was logged into by
-hand in the VM: sddm's Wayland greeter with the Serial Linux theme, then
+KDE Plasma (Fedora's `@kde-desktop`, Wayland session) passes
+`tests/vm/run.py --graphical` too, sound and Bluetooth daemon included: sddm's Wayland greeter with the Serial Linux theme, then
 kwin, plasmashell, the panel and the Welcome Center, with no systemd user
 session. Three things had to be done, which the installer must do too:
 

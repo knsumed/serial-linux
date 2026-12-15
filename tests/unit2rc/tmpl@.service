@@ -1,0 +1,4 @@
+[Unit]
+Description=Template for %i
+[Service]
+ExecStart=/usr/bin/sleep-%p --id %i --name %n

@@ -1,0 +1,15 @@
+#!/usr/bin/openrc-run
+
+description="Replay kernel device events so udev sees hardware present at boot"
+
+depend() {
+	need udev
+	keyword -docker -podman -lxc -systemd-nspawn -prefix -vserver
+}
+
+start() {
+	ebegin "Populating /dev with existing devices"
+	udevadm trigger --type=subsystems --action=add &&
+		udevadm trigger --type=devices --action=add
+	eend $?
+}

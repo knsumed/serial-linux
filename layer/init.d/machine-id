@@ -1,0 +1,16 @@
+#!/usr/bin/openrc-run
+# systemd creates /etc/machine-id on first boot; D-Bus and others read it.
+
+description="Create /etc/machine-id if it is missing"
+
+depend() {
+	need localmount
+	before dbus
+}
+
+start() {
+	[ -s /etc/machine-id ] && return 0
+	ebegin "Generating machine-id"
+	tr -d - < /proc/sys/kernel/random/uuid > /etc/machine-id && chmod 444 /etc/machine-id
+	eend $?
+}

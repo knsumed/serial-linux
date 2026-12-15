@@ -1,11 +1,17 @@
 Name:           openrc
 Version:        0.64.3
-Release:        1%{?dist}
+Release:        3%{?dist}
 Summary:        Dependency-based init system
 
 License:        BSD-2-Clause
 URL:            https://github.com/OpenRC/openrc
 Source0:        %{url}/archive/refs/tags/%{version}/%{name}-%{version}.tar.gz
+# openrc-init creates /run/openrc/init.ctl before /run/openrc exists, so
+# openrc-shutdown (reboot, poweroff) never reaches it. Not yet sent upstream.
+Patch0:         openrc-init-fifo-after-sysinit.patch
+# notify=socket:ready binds a socket that is never removed, so a service
+# using it starts once and then fails with "Address already in use".
+Patch1:         openrc-notify-socket-stale.patch
 
 BuildRequires:  gcc
 BuildRequires:  meson
@@ -46,6 +52,7 @@ Headers and pkg-config files for librc and libeinfo.
     -Dpam=true \
     -Dpam_libdir=%{_libdir}/security \
     -Daudit=enabled \
+    -Duucp_group=lock \
     -Dselinux=disabled \
     -Dsysvinit=false \
     -Dnewnet=false \
@@ -97,5 +104,12 @@ mkdir -p %{buildroot}%{_sysconfdir}/local.d
 %{_mandir}/man3/*
 
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.64.3-3
+- Remove the stale readiness socket so notify services can start again
+
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.64.3-2
+- Create the init control fifo after sysinit so openrc-shutdown works
+- Use Fedora's lock group for /run/lock
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.64.3-1
 - Initial package for Serial Linux (Fedora 45)

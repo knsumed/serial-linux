@@ -1,0 +1,97 @@
+Name:           serial-openrc-layer
+Version:        0.1.0
+Release:        1%{?dist}
+Summary:        Makes a Fedora system boot and manage services with OpenRC
+
+License:        GPL-3.0-or-later
+URL:            https://github.com/knsumed/serial-linux
+Source0:        %{name}-%{version}.tar.gz
+BuildArch:      noarch
+
+Requires:       openrc
+Requires:       util-linux
+Requires:       /usr/bin/awk
+Requires:       /usr/bin/systemd-tmpfiles
+Requires:       dbus-daemon
+Recommends:     systemd-udev
+
+%description
+Fedora packages ship systemd units and call systemctl from their scriptlets.
+This package lets them work on a machine whose init is OpenRC:
+
+- serial-unit2rc translates systemd service units into OpenRC scripts, and
+  serial-rc-sync runs it for every unit a package installs or removes
+- a systemctl replacement forwards to rc-service and rc-update, honours
+  Fedora's presets, and answers as reboot, poweroff, halt and shutdown
+- native OpenRC services for D-Bus, udev, tmpfiles and the machine id
+- /usr/bin/init is pointed at openrc-init
+- lain, a single command for packages and services
+
+The systemd package may stay installed for its libraries and tools. It is
+simply never started.
+
+%prep
+%autosetup
+
+%install
+install -d %{buildroot}%{_bindir} %{buildroot}%{_libexecdir}/serial-openrc \
+    %{buildroot}%{_prefix}/lib/serial-openrc/real %{buildroot}%{_sysconfdir}/init.d \
+    %{buildroot}%{_sysconfdir}/serial-openrc
+install -m 755 bin/serial-unit2rc bin/serial-rc-sync bin/serial-openrc-divert bin/lain %{buildroot}%{_bindir}/
+install -m 755 bin/systemctl %{buildroot}%{_libexecdir}/serial-openrc/systemctl
+install -m 755 init.d/* %{buildroot}%{_sysconfdir}/init.d/
+install -m 644 share/unit2rc.skip %{buildroot}%{_prefix}/lib/serial-openrc/
+cp -a quirks %{buildroot}%{_prefix}/lib/serial-openrc/
+
+%post
+%{_bindir}/serial-openrc-divert apply || :
+if [ "$1" -eq 1 ]; then
+    for s in tmpfiles-dev udev udev-trigger udev-settle; do rc-update -q add $s sysinit || :; done
+    for s in machine-id tmpfiles-setup; do rc-update -q add $s boot || :; done
+    rc-update -q add dbus default || :
+    for t in 1 2 3 4 5 6; do
+        ln -sf agetty %{_sysconfdir}/init.d/agetty.tty$t
+        rc-update -q add agetty.tty$t default || :
+    done
+fi >/dev/null 2>&1
+# Translate what is already installed and carry over what was enabled.
+%{_bindir}/serial-rc-sync --adopt >/dev/null 2>&1 || :
+
+%preun
+if [ "$1" -eq 0 ]; then
+    %{_bindir}/serial-openrc-divert restore || :
+fi
+
+# systemd puts its own systemctl and init back on every install or update.
+%triggerin -- systemd
+%{_bindir}/serial-openrc-divert apply || :
+
+%triggerpostun -- systemd
+%{_bindir}/serial-openrc-divert apply || :
+
+# Any package that adds, changes or removes a unit.
+%transfiletriggerin -- /usr/lib/systemd/system /etc/systemd/system
+%{_bindir}/serial-rc-sync >/dev/null 2>&1 || :
+
+%transfiletriggerpostun -- /usr/lib/systemd/system /etc/systemd/system
+%{_bindir}/serial-rc-sync >/dev/null 2>&1 || :
+
+%files
+%{_bindir}/serial-unit2rc
+%{_bindir}/serial-rc-sync
+%{_bindir}/serial-openrc-divert
+%{_bindir}/lain
+%{_libexecdir}/serial-openrc
+%{_prefix}/lib/serial-openrc
+%dir %{_sysconfdir}/serial-openrc
+%{_sysconfdir}/init.d/dbus
+%{_sysconfdir}/init.d/machine-id
+%{_sysconfdir}/init.d/udev
+%{_sysconfdir}/init.d/udev-trigger
+%{_sysconfdir}/init.d/udev-settle
+%{_sysconfdir}/init.d/tmpfiles-dev
+%{_sysconfdir}/init.d/tmpfiles-setup
+
+%changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.1.0-1
+- Initial package

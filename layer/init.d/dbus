@@ -1,0 +1,26 @@
+#!/usr/bin/openrc-run
+# D-Bus system bus. dbus-broker needs systemd as its activation manager, so
+# Serial Linux runs the reference dbus-daemon instead.
+
+description="D-Bus system message bus"
+supervisor=supervise-daemon
+command=/usr/bin/dbus-daemon
+command_args="--system --nofork --nopidfile --nosyslog"
+pidfile=/run/dbus.supervisor.pid
+extra_started_commands="reload"
+
+depend() {
+	need localmount
+	after bootmisc machine-id
+}
+
+start_pre() {
+	checkpath -d -m 0755 /run/dbus
+}
+
+reload() {
+	ebegin "Reloading D-Bus configuration"
+	dbus-send --print-reply --system --type=method_call \
+		--dest=org.freedesktop.DBus / org.freedesktop.DBus.ReloadConfig >/dev/null
+	eend $?
+}

@@ -1,0 +1,15 @@
+#!/usr/bin/openrc-run
+
+description="Create static device nodes and files in /dev (tmpfiles.d)"
+
+depend() {
+	need devfs
+	before udev
+	keyword -docker -podman -lxc -systemd-nspawn -prefix -vserver
+}
+
+start() {
+	ebegin "Setting up tmpfiles.d entries for /dev"
+	systemd-tmpfiles --prefix=/dev --create --boot
+	eend $?
+}

@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build every package under packaging/ into out/repo (a dnf repository).
-# Run on Fedora, or through scripts/in-fedora.sh.
+# Run on Fedora 45 with rpm-build, meson, gcc and createrepo_c installed.
 set -eu
 cd "$(dirname "$0")/.."
 top=$(mktemp -d)

@@ -1,0 +1,11 @@
+--- a/src/shared/misc.c	2026-12-15 09:28:04.471236351 +0000
++++ b/src/shared/misc.c	2026-12-15 09:35:21.720591010 +0000
+@@ -571,6 +571,8 @@
+ 		notify.type = NOTIFY_SOCKET;
+ 		if ((notify.fd = socket(AF_UNIX, SOCK_DGRAM, 0)) == -1)
+ 			eerrorx("%s: socket: %s", applet, strerror(errno));
++		/* a previous run of the service leaves its socket behind */
++		unlink(addr.unix.sun_path);
+ 		if (bind(notify.fd, &addr.header, sizeof(addr.unix)) == -1)
+ 			eerrorx("%s: bind: %s", applet, strerror(errno));
+ 	} else {

@@ -1,0 +1,21 @@
+[Unit]
+Description=Demo %n oneshot
+ConditionPathExists=!/etc/demo-disabled
+DefaultDependencies=no
+Requires=dbus.socket
+After=dbus.socket local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=demo
+Environment=A=1 "B=two words" \
+    C=x
+RuntimeDirectory=demo demo/sub
+RuntimeDirectoryMode=0750
+ExecStartPre=-/usr/bin/true pre
+ExecStart=/usr/bin/echo one %t/%N
+ExecStart=+/usr/bin/echo two
+ExecStop=/usr/bin/echo bye
+ProtectSystem=strict
+PrivateTmp=yes

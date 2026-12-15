@@ -1,0 +1,46 @@
+#!/usr/bin/openrc-run
+# serial-unit2rc:generated from forking.service
+# This file is regenerated when the unit changes. To take it over, delete
+# the line above and edit freely: it will then be left alone.
+
+description='Forking daemon'
+
+command='/usr/sbin/forkd'
+command_args='--config /etc/forkd.conf'
+pidfile='/run/forkd.pid'
+retry='TERM/90/KILL/5'
+rc_ulimit='-n 65536'
+
+depend() {
+	need localmount
+	use nonexistent
+	after bootmisc
+	provide net logger
+	:
+}
+
+unit_env() {
+	:
+}
+
+unit_conditions() {
+	:
+}
+
+unit_mainpid() {
+	[ -n "${pidfile:-}" ] && cat "$pidfile" 2>/dev/null
+}
+
+start_pre() {
+	unit_env
+	checkpath -d -m 0755 /var/log/rc
+	:
+}
+
+start() {
+	if ! unit_conditions; then
+		ewarn "$RC_SVCNAME: start condition not met, skipping"
+		return 0
+	fi
+	default_start
+}

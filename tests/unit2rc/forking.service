@@ -1,0 +1,15 @@
+[Unit]
+Description=Forking daemon
+Before=network.target
+Wants=network.target
+Requires=nonexistent.service
+
+[Service]
+Type=forking
+PIDFile=/run/forkd.pid
+ExecStart=/usr/sbin/forkd --config /etc/forkd.conf
+LimitNOFILE=65536
+StandardOutput=null
+
+[Install]
+Alias=syslog.service

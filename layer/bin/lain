@@ -1,0 +1,45 @@
+#!/bin/sh
+# lain - one front door for packages and services on Serial Linux.
+#
+#   lain install PKG...      dnf install
+#   lain remove PKG...       dnf remove
+#   lain update [PKG...]     dnf upgrade
+#   lain search WORDS        dnf search
+#   lain info PKG            dnf info
+#   lain list                installed packages
+#   lain clean               dnf clean all
+#
+#   lain start|stop|restart|reload|status SERVICE
+#   lain enable|disable SERVICE [RUNLEVEL]
+#   lain services            every service and its state
+#   lain sync                regenerate OpenRC scripts from systemd units
+#
+#   lain fetch               fastfetch with the Serial Linux logo
+
+set -u
+usage() { sed -n '2,17s/^# \{0,1\}//p' "$0"; }
+need() { [ $# -ge 2 ] || { echo "lain: $1 needs an argument" >&2; exit 2; }; }
+# translate a not-yet-generated unit before handing over to OpenRC
+ensure() { [ -e "/etc/init.d/$1" ] || serial-rc-sync "$1.service" >/dev/null 2>&1; }
+
+cmd=${1:-help}
+[ $# -gt 0 ] && shift
+case $cmd in
+    install|in)   need "$cmd" x "$@"; exec dnf install "$@" ;;
+    remove|rm)    need "$cmd" x "$@"; exec dnf remove "$@" ;;
+    update|up)    exec dnf upgrade "$@" ;;
+    search)       need "$cmd" x "$@"; exec dnf search "$@" ;;
+    info)         need "$cmd" x "$@"; exec dnf info "$@" ;;
+    list)         exec dnf list --installed "$@" ;;
+    clean)        exec dnf clean all ;;
+    start|stop|restart|reload|status)
+                  need "$cmd" x "$@"; ensure "$1"; exec rc-service "$1" "$cmd" ;;
+    enable)       need "$cmd" x "$@"; ensure "$1"; exec rc-update add "$1" "${2:-default}" ;;
+    disable)      need "$cmd" x "$@"
+                  if [ $# -ge 2 ]; then exec rc-update del "$1" "$2"; else exec rc-update -a del "$1"; fi ;;
+    services)     exec rc-status --servicelist ;;
+    sync)         exec serial-rc-sync "$@" ;;
+    fetch)        exec fastfetch "$@" ;;
+    help|-h|--help) usage ;;
+    *)            echo "lain: unknown command '$cmd'" >&2; usage >&2; exit 2 ;;
+esac

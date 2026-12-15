@@ -1,0 +1,168 @@
+#!/bin/sh
+# serial-rc-sync - keep /etc/init.d in step with the installed systemd units.
+#
+# usage: serial-rc-sync [-n] [-v] [--adopt] [UNIT.service ...]
+#
+# Without units, every .service found in the unit directories gets an OpenRC
+# script (see serial-unit2rc) and generated scripts whose unit is gone are
+# removed. With units, only those are (re)generated; template instances such
+# as foo@bar.service are accepted.
+#
+#   -n        show what would change, write nothing
+#   -v        say what is skipped and why
+#   --adopt   also enable in OpenRC whatever is enabled the systemd way
+#             (symlinks under /etc/systemd/system/*.wants)
+#
+# Hand-written scripts are never touched: only files carrying the
+# "serial-unit2rc:generated" marker on their second line are managed.
+
+set -u
+
+: "${SERIAL_ETC_UNITS:=/etc/systemd/system}"
+: "${SERIAL_LIB_UNITS:=/usr/lib/systemd/system}"
+: "${SERIAL_INITD:=/etc/init.d}"
+: "${SERIAL_LIBDIR:=/usr/lib/serial-openrc}"
+: "${SERIAL_ETCDIR:=/etc/serial-openrc}"
+: "${SERIAL_UNIT2RC:=serial-unit2rc}"
+export SERIAL_INITD SERIAL_UNIT_DIRS="$SERIAL_ETC_UNITS $SERIAL_LIB_UNITS"
+
+dry=0 verbose=0 adopt=0
+while [ $# -gt 0 ]; do
+    case $1 in
+        -n) dry=1 ;;
+        -v) verbose=1 ;;
+        --adopt) adopt=1 ;;
+        -h|--help) sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 0 ;;
+        --) shift; break ;;
+        -*) echo "serial-rc-sync: unknown option $1" >&2; exit 2 ;;
+        *) break ;;
+    esac
+    shift
+done
+
+note() { [ "$verbose" = 1 ] && echo "serial-rc-sync: $*" >&2; return 0; }
+marker='# serial-unit2rc:generated'
+is_generated() { [ -f "$1" ] && sed -n 2p "$1" | grep -q "^$marker"; }
+
+# unit name -> path of the file that defines it ("" if none, "masked" if masked)
+unit_file() {
+    u=$1
+    case $u in *@?*.service) tmpl="${u%%@*}@.service" ;; *) tmpl= ;; esac
+    for d in "$SERIAL_ETC_UNITS" "$SERIAL_LIB_UNITS"; do
+        for cand in "$u" $tmpl; do
+            f=$d/$cand
+            if [ -L "$f" ] && [ "$(readlink "$f")" = /dev/null ]; then echo masked; return; fi
+            if [ -f "$f" ]; then echo "$f"; return; fi
+        done
+    done
+}
+
+skipped() {
+    for list in "$SERIAL_LIBDIR/unit2rc.skip" "$SERIAL_ETCDIR/unit2rc.skip"; do
+        [ -r "$list" ] || continue
+        while read -r pat _; do
+            case $pat in ''|'#'*) continue ;; esac
+            # shellcheck disable=SC2254
+            case $1 in $pat) return 0 ;; esac
+        done < "$list"
+    done
+    return 1
+}
+
+dropins() {
+    u=$1
+    case $u in *@?*.service) tmpl="${u%%@*}@.service" ;; *) tmpl= ;; esac
+    for d in "$SERIAL_LIBDIR/quirks" "$SERIAL_LIB_UNITS" "$SERIAL_ETC_UNITS"; do
+        for cand in $tmpl "$u"; do
+            for f in "$d/$cand.d"/*.conf; do
+                [ -f "$f" ] && echo "$f"
+            done
+        done
+    done
+}
+
+rc=0
+sync_unit() {
+    u=$1
+    case $u in *.service) ;; *) note "$u: not a service"; return 0 ;; esac
+    n=${u%.service}
+    out=$SERIAL_INITD/$n
+    if [ -e "$out" ] && ! is_generated "$out"; then note "$n: hand-written script, left alone"; return 0; fi
+    case $u in *@.service) note "$u: template, generated per instance on demand"; return 0 ;; esac
+    if skipped "$u"; then note "$u: on the skip list"; return 0; fi
+    f=$(unit_file "$u")
+    if [ -z "$f" ]; then note "$u: no unit file"; return 0; fi
+    if [ "$f" = masked ]; then
+        note "$u: masked"
+        if is_generated "$out"; then drop "$n"; fi
+        return 0
+    fi
+    # "dbus-org.freedesktop.hostname1.service -> systemd-hostnamed.service" is
+    # an alias, not a service of its own.
+    if [ -L "$f" ]; then
+        target=$(readlink "$f"); target=${target##*/}
+        case $u in *@?*.service) self="${u%%@*}@.service" ;; *) self=$u ;; esac
+        if [ "$target" != "$self" ]; then
+            note "$u: alias of $target"
+            if is_generated "$out"; then drop "$n"; fi
+            return 0
+        fi
+    fi
+    tmp=$(mktemp) || return 1
+    # shellcheck disable=SC2046
+    "$SERIAL_UNIT2RC" --name "$u" "$f" $(dropins "$u") > "$tmp"
+    st=$?
+    if [ $st = 3 ]; then
+        note "$u: nothing to run"
+        rm -f "$tmp"
+        if is_generated "$out"; then drop "$n"; fi
+        return 0
+    elif [ $st != 0 ]; then
+        echo "serial-rc-sync: could not translate $u" >&2
+        rm -f "$tmp"; rc=1; return 0
+    fi
+    if [ -f "$out" ] && cmp -s "$tmp" "$out"; then rm -f "$tmp"; return 0; fi
+    if [ "$dry" = 1 ]; then echo "would write $out"; rm -f "$tmp"; return 0; fi
+    chmod 755 "$tmp" && mv -f "$tmp" "$out" && echo "wrote $out"
+}
+
+drop() {
+    if [ "$dry" = 1 ]; then echo "would remove $SERIAL_INITD/$1"; return 0; fi
+    command -v rc-update >/dev/null 2>&1 && rc-update -q -a del "$1" >/dev/null 2>&1
+    rm -f "$SERIAL_INITD/$1" && echo "removed $SERIAL_INITD/$1"
+}
+
+if [ $# -gt 0 ]; then
+    for u; do sync_unit "$u"; done
+else
+    for d in "$SERIAL_LIB_UNITS" "$SERIAL_ETC_UNITS"; do
+        for f in "$d"/*.service; do
+            [ -e "$f" ] || [ -L "$f" ] || continue
+            sync_unit "${f##*/}"
+        done
+    done
+    # generated scripts whose unit has disappeared
+    for s in "$SERIAL_INITD"/*; do
+        is_generated "$s" || continue
+        n=${s##*/}
+        [ -n "$(unit_file "$n.service")" ] || drop "$n"
+    done
+fi
+
+if [ "$adopt" = 1 ]; then
+    for l in "$SERIAL_ETC_UNITS"/*.wants/*; do
+        [ -L "$l" ] || continue
+        u=${l##*/}
+        case $u in
+            *.service) n=${u%.service} ;;
+            *.socket) n=${u%.socket} ;;
+            *) continue ;;
+        esac
+        [ -e "$SERIAL_INITD/$n" ] || sync_unit "$n.service" >/dev/null
+        [ -e "$SERIAL_INITD/$n" ] || continue
+        if [ "$dry" = 1 ]; then echo "would enable $n"; continue; fi
+        rc-update -q add "$n" default >/dev/null 2>&1 && echo "enabled $n"
+    done
+fi
+
+exit $rc

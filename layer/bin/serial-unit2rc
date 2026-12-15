@@ -1,0 +1,491 @@
+#!/bin/sh
+# serial-unit2rc - translate a systemd .service unit into an OpenRC service script.
+#
+# usage: serial-unit2rc [--name NAME.service] UNIT.service [DROPIN.conf ...]
+#
+# --name sets the service name when it differs from the file name, which is
+# how template units are instantiated: --name getty@tty1.service getty@.service
+#
+# The script is written to stdout. Later files override earlier ones, the way
+# systemd drop-ins do. Exit status: 0 written, 3 nothing to run (no ExecStart),
+# 2 usage error.
+#
+# Only the directives that matter to start, stop and order a service are
+# translated. Sandboxing directives (ProtectSystem=, PrivateTmp=, ...) have no
+# OpenRC equivalent: they are dropped and listed in the header of the script.
+
+set -eu
+
+uname=
+if [ "${1:-}" = --name ]; then
+    uname=${2:?--name needs a value}
+    shift 2
+fi
+[ $# -ge 1 ] || { echo "usage: serial-unit2rc [--name NAME.service] UNIT.service [DROPIN.conf ...]" >&2; exit 2; }
+[ -r "$1" ] || { echo "serial-unit2rc: cannot read $1" >&2; exit 2; }
+
+# Where to look to decide whether a Requires= target can become a hard "need".
+: "${SERIAL_UNIT_DIRS:=/etc/systemd/system /usr/lib/systemd/system}"
+: "${SERIAL_INITD:=/etc/init.d}"
+
+exec awk -v uname="$uname" -v unit_dirs="$SERIAL_UNIT_DIRS" -v initd="$SERIAL_INITD" '
+function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
+
+# List-type keys accumulate; an empty assignment resets them.
+function is_list(k) {
+    return k ~ /^(ExecStart|ExecStartPre|ExecStartPost|ExecStop|ExecStopPost|ExecReload|ExecCondition|Environment|EnvironmentFile|After|Before|Requires|Wants|BindsTo|Requisite|PartOf|Alias|WantedBy|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|ConfigurationDirectory|ConditionPathExists|ConditionPathIsDirectory|ConditionFileNotEmpty|ConditionDirectoryNotEmpty|ConditionFileIsExecutable|ConditionKernelCommandLine)$/
+}
+
+function known(k) {
+    return is_list(k) || k ~ /^(Description|Documentation|DefaultDependencies|Type|PIDFile|User|Group|WorkingDirectory|Restart|RestartSec|KillSignal|TimeoutStopSec|TimeoutStartSec|TimeoutSec|RemainAfterExit|UMask|LimitNOFILE|LimitNPROC|LimitCORE|Nice|StandardOutput|StandardError|RuntimeDirectoryMode|StateDirectoryMode|CacheDirectoryMode|LogsDirectoryMode|ConfigurationDirectoryMode|BusName|NotifyAccess|KillMode|SyslogIdentifier|Conflicts|SendSIGKILL|GuessMainPID|RequiredBy|Also|OOMScoreAdjust)$/
+}
+
+function setkey(k, v) {
+    if (is_list(k)) {
+        if (v == "") { n[k] = 0; return }
+        list[k, ++n[k]] = v
+    } else
+        val[k] = v
+}
+
+# Expand systemd specifiers.
+function spec(s,    out, c) {
+    out = ""
+    while (match(s, /%./)) {
+        out = out substr(s, 1, RSTART - 1)
+        c = substr(s, RSTART + 1, 1)
+        if (c == "n") out = out unit
+        else if (c == "N") out = out name
+        else if (c == "p" || c == "P") out = out prefix
+        else if (c == "i" || c == "I") out = out instance
+        else if (c == "t") out = out "/run"
+        else if (c == "S") out = out "/var/lib"
+        else if (c == "C") out = out "/var/cache"
+        else if (c == "L") out = out "/var/log"
+        else if (c == "E") out = out "/etc"
+        else if (c == "T") out = out "/tmp"
+        else if (c == "V") out = out "/var/tmp"
+        else if (c == "H") out = out "$(hostname)"
+        else if (c == "%") out = out "%"
+        else out = out "%" c
+        s = substr(s, RSTART + 2)
+    }
+    return out s
+}
+
+# Shell single-quote a string.
+function sq(s) { gsub(/\047/, "\047\\\047\047", s); return "\047" s "\047" }
+
+# Split a systemd value into words, honouring quotes. Result in W[1..nw].
+function words(s,    c, i, cur, q, has) {
+    nw = 0; cur = ""; q = ""; has = 0
+    for (i = 1; i <= length(s); i++) {
+        c = substr(s, i, 1)
+        if (q != "") {
+            if (c == q) q = ""
+            else if (c == "\\" && q == "\"" && i < length(s)) { i++; cur = cur substr(s, i, 1) }
+            else cur = cur c
+        } else if (c == "\"" || c == "\047") { q = c; has = 1 }
+        else if (c == " " || c == "\t") {
+            if (cur != "" || has) { W[++nw] = cur; cur = ""; has = 0 }
+        } else cur = cur c
+    }
+    if (cur != "" || has) W[++nw] = cur
+    return nw
+}
+
+# Parse one Exec line. Sets X_cmd (the command line), X_ignore, X_root.
+function parse_exec(s,    c) {
+    X_ignore = 0; X_root = 0
+    s = trim(s)
+    while (length(s)) {
+        c = substr(s, 1, 1)
+        if (c == "-") X_ignore = 1
+        else if (c == "+" || c == "!") X_root = 1
+        else if (c == "@" || c == ":" || c == "|") ;
+        else break
+        s = substr(s, 2)
+    }
+    X_cmd = spec(trim(s))
+}
+
+# Emit the commands of an Exec list as shell lines. "as_user" prefixes them
+# with runuser when the unit sets User= (systemd runs them unprivileged too).
+function emit_execs(k, indent, as_user,    i, pre) {
+    for (i = 1; i <= n[k]; i++) {
+        parse_exec(list[k, i])
+        if (X_cmd == "") continue
+        pre = ""
+        if (as_user && !X_root && runas != "") pre = runas " "
+        if (X_ignore) print indent pre X_cmd " || :"
+        else          print indent pre X_cmd " || return 1"
+    }
+}
+
+# Map a systemd unit name to an OpenRC service name, or "" to ignore it.
+function svc(u,    b) {
+    if (u ~ /\.(mount|automount|device|path|timer|slice|scope|swap)$/) return ""
+    if (u == "local-fs.target" || u == "local-fs-pre.target") return "localmount"
+    if (u == "remote-fs.target" || u == "remote-fs-pre.target") return "netmount"
+    if (u ~ /^network(-online|-pre)?\.target$/) return "net"
+    if (u == "nss-lookup.target") return "dns"
+    if (u == "syslog.target" || u == "syslog.service" || u == "syslog.socket" || u ~ /^systemd-journald/) return "logger"
+    if (u ~ /\.target$/) return ""
+    b = u; sub(/\.(service|socket)$/, "", b)
+    if (b == "dbus" || b == "dbus-broker" || b == "messagebus") return "dbus"
+    if (b ~ /^systemd-udev(d|d-control|d-kernel)$/) return "udev"
+    if (b == "systemd-udev-trigger") return "udev-trigger"
+    if (b == "systemd-udev-settle") return "udev-settle"
+    if (b == "systemd-logind") return "elogind"
+    if (b == "systemd-tmpfiles-setup") return "tmpfiles-setup"
+    if (b == "systemd-tmpfiles-setup-dev" || b == "systemd-tmpfiles-setup-dev-early") return "tmpfiles-dev"
+    if (b == "systemd-sysctl") return "sysctl"
+    if (b == "systemd-modules-load") return "modules"
+    if (b == "systemd-random-seed") return "seedrng"
+    if (b ~ /^getty@|^serial-getty@|^getty$/) return "getty"
+    if (b ~ /^systemd-|^initrd-|^dracut-|@/) return ""
+    return b
+}
+
+# Is the service something OpenRC will know about once everything is generated?
+function resolvable(s,    d, nd, D, cmd) {
+    if (s == "localmount" || s == "dbus" || s == "udev") return 1
+    cmd = "test -e " sq(initd "/" s)
+    nd = split(unit_dirs, D, " ")
+    for (d = 1; d <= nd; d++) cmd = cmd " || test -e " sq(D[d] "/" s ".service")
+    return system(cmd) == 0
+}
+
+function add(set, s) {
+    if (s == "" || s == name) return
+    if (!((set, s) in seen)) { seen[set, s] = 1; dep[set] = dep[set] " " s }
+}
+
+function add_units(k, set,    i, j) {
+    for (i = 1; i <= n[k]; i++) {
+        words(list[k, i])
+        for (j = 1; j <= nw; j++) add(set, svc(W[j]))
+    }
+}
+
+function rcsignal(s) { sub(/^SIG/, "", s); return s }
+
+# systemd time span to whole seconds (handles "5", "5s", "2min", "1min 30s", "500ms").
+function seconds(s,    t, i, x, u) {
+    if (s == "" || s == "infinity") return 0
+    t = 0
+    words(s)
+    for (i = 1; i <= nw; i++) {
+        x = W[i] + 0; u = W[i]; sub(/^[0-9.]+/, "", u)
+        if (u == "ms") t += x / 1000
+        else if (u ~ /^(m|min|minutes?)$/) t += x * 60
+        else if (u ~ /^(h|hr|hours?)$/) t += x * 3600
+        else t += x
+    }
+    return int(t + 0.999)
+}
+
+function dirs(k, base, mode,    i, j, m) {
+    m = (mode in val) ? val[mode] : "0755"
+    for (i = 1; i <= n[k]; i++) {
+        words(spec(list[k, i]))
+        for (j = 1; j <= nw; j++) {
+            sub(/:.*$/, "", W[j])
+            printf "\tcheckpath -d -m %s%s %s\n", m, owner_opt, sq(base "/" W[j])
+        }
+    }
+}
+
+function cond(k, test, neg_ok,    i, p, neg) {
+    for (i = 1; i <= n[k]; i++) {
+        p = spec(list[k, i]); neg = 0
+        while (p ~ /^[|!]/) { if (substr(p, 1, 1) == "!") neg = !neg; p = substr(p, 2) }
+        if (test == "cmdline") {
+            printf "\t%sgrep -qw -- %s /proc/cmdline || return 1\n", neg ? "! " : "", sq(p)
+        } else if (test == "dirnotempty")
+            printf "\t%s[ -n \"$(ls -A %s 2>/dev/null)\" ] || return 1\n", neg ? "! " : "", sq(p)
+        else
+            printf "\t%s[ %s %s ] || return 1\n", neg ? "! " : "", test, sq(p)
+        nconds++
+    }
+}
+
+BEGIN {
+    file1 = ARGV[1]
+    unit = file1; sub(/^.*\//, "", unit)
+    if (uname != "") unit = uname
+    name = unit; sub(/\.service$/, "", name)
+    prefix = name; instance = ""
+    if ((at = index(name, "@")) > 0) { prefix = substr(name, 1, at - 1); instance = substr(name, at + 1) }
+}
+
+# --- parse -----------------------------------------------------------------
+{
+    line = $0
+    sub(/\r$/, "", line)
+    while (line ~ /\\$/) {
+        sub(/\\$/, " ", line)
+        if ((getline more) <= 0) break
+        sub(/\r$/, "", more)
+        if (more ~ /^[ \t]*[#;]/) continue
+        line = line more
+    }
+    line = trim(line)
+    if (line == "" || line ~ /^[#;]/) next
+    if (line ~ /^\[.*\]$/) { section = substr(line, 2, length(line) - 2); next }
+    eq = index(line, "=")
+    if (!eq) next
+    k = trim(substr(line, 1, eq - 1)); v = trim(substr(line, eq + 1))
+    if (section != "Unit" && section != "Service" && section != "Install") next
+    if (known(k)) setkey(k, v)
+    else if (!(k in ign) && k !~ /^X-/) { ign[k] = 1; ignored = ignored " " k }
+}
+
+# --- emit ------------------------------------------------------------------
+END {
+    type = ("Type" in val) ? val["Type"] : (("BusName" in val) ? "dbus" : "simple")
+    if (n["ExecStart"] == 0) exit 3
+
+    oneshot = (type == "oneshot")
+    forking = (type == "forking")
+    restart = ("Restart" in val) ? val["Restart"] : "no"
+    supervised = (!oneshot && !forking && restart != "no")
+
+    user = ("User" in val) ? spec(val["User"]) : ""
+    group = ("Group" in val) ? spec(val["Group"]) : ""
+    runas = ""
+    if (user != "") runas = "runuser -u " sq(user) (group != "" ? " -g " sq(group) : "") " --"
+    owner_opt = ""
+    if (user != "" || group != "") owner_opt = " -o " sq(user ":" group)
+
+    print "#!/usr/bin/openrc-run"
+    print "# serial-unit2rc:generated from " file1
+    print "# This file is regenerated when the unit changes. To take it over, delete"
+    print "# the line above and edit freely: it will then be left alone."
+    if (ignored != "") print "# Dropped (no OpenRC equivalent):" ignored
+    print ""
+    if ("Description" in val) print "description=" sq(spec(val["Description"]))
+
+    # main process
+    if (!oneshot) {
+        parse_exec(list["ExecStart", n["ExecStart"]])
+        cmd = X_cmd; args = ""
+        if (match(cmd, /[ \t]/)) { args = trim(substr(cmd, RSTART + 1)); cmd = substr(cmd, 1, RSTART - 1) }
+        print ""
+        if (supervised) print "supervisor=supervise-daemon"
+        print "command=" sq(cmd)
+        if (args != "") print "command_args=" sq(args)
+        if (forking) {
+            if ("PIDFile" in val) print "pidfile=" sq(spec(val["PIDFile"]))
+        } else if (supervised) {
+            print "pidfile=" sq("/run/" name ".supervisor.pid")
+            if ("RestartSec" in val && seconds(val["RestartSec"]) > 0)
+                print "respawn_delay=" seconds(val["RestartSec"])
+        } else {
+            print "command_background=true"
+            print "pidfile=" sq("/run/" name ".pid")
+        }
+        if (type == "notify" || type == "notify-reload") print "notify=socket:ready"
+        if (user != "") print "command_user=" sq(user (group != "" ? ":" group : ""))
+        if ("WorkingDirectory" in val) {
+            wd = spec(val["WorkingDirectory"]); sub(/^-/, "", wd)
+            if (wd != "~") print "directory=" sq(wd)
+        }
+        if ("UMask" in val) print "umask=" val["UMask"]
+        ks = ("KillSignal" in val) ? rcsignal(val["KillSignal"]) : "TERM"
+        ts = ("TimeoutStopSec" in val) ? seconds(val["TimeoutStopSec"]) : (("TimeoutSec" in val) ? seconds(val["TimeoutSec"]) : 90)
+        if (ts <= 0) ts = 90
+        print "retry=" sq(ks "/" ts "/KILL/5")
+        so = ("StandardOutput" in val) ? val["StandardOutput"] : "journal"
+        se = ("StandardError" in val) ? val["StandardError"] : so
+        if (so != "null") print "output_log=" sq("/var/log/rc/" name ".log")
+        if (se != "null") print "error_log=" sq("/var/log/rc/" name ".log")
+    }
+    ul = ""
+    if ("LimitNOFILE" in val) { x = val["LimitNOFILE"]; sub(/:.*/, "", x); if (x == "infinity") x = "unlimited"; ul = ul " -n " x }
+    if ("LimitNPROC" in val)  { x = val["LimitNPROC"];  sub(/:.*/, "", x); if (x == "infinity") x = "unlimited"; ul = ul " -u " x }
+    if ("LimitCORE" in val)   { x = val["LimitCORE"];   sub(/:.*/, "", x); if (x == "infinity") x = "unlimited"; ul = ul " -c " x }
+    if (ul != "") print "rc_ulimit=" sq(trim(ul))
+    if (n["ExecReload"] > 0) print "extra_started_commands=\"reload\""
+
+    # dependencies
+    if (!("DefaultDependencies" in val) || val["DefaultDependencies"] !~ /^(no|false|0|off)$/) {
+        add("need", "localmount"); add("after", "bootmisc")
+    }
+    if (type == "dbus") add("need", "dbus")
+    split("Requires BindsTo Requisite", HK, " ")
+    for (h = 1; h <= 3; h++) for (i = 1; i <= n[HK[h]]; i++) {
+        words(list[HK[h], i])
+        for (j = 1; j <= nw; j++) {
+            s = svc(W[j]); if (s == "") continue
+            if (s != "net" && s != "logger" && s != "dns" && s != "netmount" && resolvable(s)) add("need", s)
+            else add("use", s)
+        }
+    }
+    add_units("Wants", "use"); add_units("PartOf", "use")
+    add_units("After", "after"); add_units("Before", "before")
+    # A unit ordered before network.target that also wants it is a network manager.
+    wants_net = 0; before_net = 0
+    for (i = 1; i <= n["Wants"]; i++) if (list["Wants", i] ~ /(^| )network\.target( |$)/) wants_net = 1
+    for (i = 1; i <= n["Before"]; i++) if (list["Before", i] ~ /(^| )network\.target( |$)/) before_net = 1
+    if (wants_net && before_net) add("provide", "net")
+    for (i = 1; i <= n["Alias"]; i++) {
+        words(list["Alias", i])
+        for (j = 1; j <= nw; j++) {
+            a = W[j]
+            if (a == "syslog.service") add("provide", "logger")
+            else if (a !~ /^dbus-/ && a ~ /\.service$/) {
+                # a real service of that name wins over the alias
+                sub(/\.service$/, "", a)
+                if (svc(a ".service") == a && system("test -e " sq(initd "/" a)) != 0) add("provide", a)
+            }
+        }
+    }
+    # Never depend on something this service provides itself, and do not
+    # repeat a hard "need" as a soft "use".
+    np = split(dep["provide"], P, " ")
+    split("need use after before", SETS, " ")
+    for (h = 1; h <= 4; h++) {
+        m = split(dep[SETS[h]], D, " "); out = ""
+        for (i = 1; i <= m; i++) {
+            skip = (SETS[h] == "use" && (("need", D[i]) in seen))
+            for (j = 1; j <= np; j++) if (D[i] == P[j]) skip = 1
+            if (!skip) out = out " " D[i]
+        }
+        dep[SETS[h]] = out
+    }
+    print ""
+    print "depend() {"
+    split("need use after before provide", SETS, " ")
+    for (h = 1; h <= 5; h++) if (trim(dep[SETS[h]]) != "") print "\t" SETS[h] dep[SETS[h]]
+    print "\t:"
+    print "}"
+
+    # environment
+    print ""
+    print "unit_env() {"
+    for (i = 1; i <= n["Environment"]; i++) {
+        words(spec(list["Environment", i]))
+        for (j = 1; j <= nw; j++) {
+            eq = index(W[j], "="); if (!eq) continue
+            print "\texport " substr(W[j], 1, eq - 1) "=" sq(substr(W[j], eq + 1))
+        }
+    }
+    for (i = 1; i <= n["EnvironmentFile"]; i++) {
+        f = spec(list["EnvironmentFile", i]); sub(/^-/, "", f)
+        print "\tif [ -r " sq(f) " ]; then set -a; . " sq(f) "; set +a; fi"
+    }
+    print "\t:"
+    print "}"
+
+    # conditions
+    print ""
+    print "unit_conditions() {"
+    nconds = 0
+    cond("ConditionPathExists", "-e"); cond("ConditionPathIsDirectory", "-d")
+    cond("ConditionFileNotEmpty", "-s"); cond("ConditionFileIsExecutable", "-x")
+    cond("ConditionDirectoryNotEmpty", "dirnotempty"); cond("ConditionKernelCommandLine", "cmdline")
+    print "\t:"
+    print "}"
+
+    print ""
+    print "unit_mainpid() {"
+    if (supervised) print "\tservice_get_value child_pid"
+    else            print "\t[ -n \"${pidfile:-}\" ] && cat \"$pidfile\" 2>/dev/null"
+    print "}"
+
+    print ""
+    print "start_pre() {"
+    print "\tunit_env"
+    if (!oneshot) print "\tcheckpath -d -m 0755 /var/log/rc"
+    dirs("RuntimeDirectory", "/run", "RuntimeDirectoryMode")
+    dirs("StateDirectory", "/var/lib", "StateDirectoryMode")
+    dirs("CacheDirectory", "/var/cache", "CacheDirectoryMode")
+    dirs("LogsDirectory", "/var/log", "LogsDirectoryMode")
+    dirs("ConfigurationDirectory", "/etc", "ConfigurationDirectoryMode")
+    emit_execs("ExecCondition", "\t", 1)
+    emit_execs("ExecStartPre", "\t", 1)
+    print "\t:"
+    print "}"
+
+    print ""
+    print "start() {"
+    print "\tif ! unit_conditions; then"
+    print "\t\tewarn \"$RC_SVCNAME: start condition not met, skipping\""
+    print "\t\treturn 0"
+    print "\tfi"
+    if (oneshot) {
+        print "\tebegin \"Running $RC_SVCNAME\""
+        print "\tunit_start"
+        print "\teend $?"
+    } else
+        print "\tdefault_start"
+    print "}"
+    if (oneshot) {
+        print ""
+        print "unit_start() {"
+        emit_execs("ExecStart", "\t", 1)
+        print "\t:"
+        print "}"
+    }
+
+    if (n["ExecStartPost"] > 0) {
+        print ""
+        print "start_post() {"
+        print "\tMAINPID=$(unit_mainpid)"
+        emit_execs("ExecStartPost", "\t", 1)
+        print "\t:"
+        print "}"
+    }
+
+    if (oneshot || n["ExecStop"] > 0) {
+        print ""
+        print "stop() {"
+        print "\tunit_env"
+        if (oneshot) {
+            print "\tebegin \"Stopping $RC_SVCNAME\""
+            for (i = 1; i <= n["ExecStop"]; i++) {
+                parse_exec(list["ExecStop", i])
+                print "\t" ((runas != "" && !X_root) ? runas " " : "") X_cmd " || :"
+            }
+            print "\teend 0"
+        } else {
+            print "\tMAINPID=$(unit_mainpid)"
+            for (i = 1; i <= n["ExecStop"]; i++) {
+                parse_exec(list["ExecStop", i])
+                print "\t" ((runas != "" && !X_root) ? runas " " : "") X_cmd " || :"
+            }
+            print "\tdefault_stop"
+        }
+        print "}"
+    }
+
+    if (n["ExecStopPost"] > 0) {
+        print ""
+        print "stop_post() {"
+        print "\tunit_env"
+        for (i = 1; i <= n["ExecStopPost"]; i++) {
+            parse_exec(list["ExecStopPost", i])
+            print "\t" ((runas != "" && !X_root) ? runas " " : "") X_cmd " || :"
+        }
+        print "\t:"
+        print "}"
+    }
+
+    if (n["ExecReload"] > 0) {
+        print ""
+        print "reload() {"
+        print "\tunit_env"
+        print "\tMAINPID=$(unit_mainpid)"
+        print "\tebegin \"Reloading $RC_SVCNAME\""
+        print "\tunit_reload"
+        print "\teend $?"
+        print "}"
+        print ""
+        print "unit_reload() {"
+        emit_execs("ExecReload", "\t", 1)
+        print "\t:"
+        print "}"
+    }
+}
+' "$@"

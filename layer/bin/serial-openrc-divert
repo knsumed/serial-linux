@@ -1,0 +1,54 @@
+#!/bin/sh
+# serial-openrc-divert apply|restore
+#
+# The systemd package owns /usr/bin/systemctl and /usr/bin/init (and reboot,
+# poweroff, halt, shutdown as symlinks to systemctl). "apply" moves the real
+# systemctl aside and points those names at OpenRC; "restore" undoes it.
+# Both are safe to run repeatedly: the package triggers call "apply" after
+# every systemd install or update.
+
+set -eu
+shim=/usr/libexec/serial-openrc/systemctl
+keep=/usr/lib/serial-openrc/real
+bin=/usr/bin
+
+is_ours() { [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ]; }
+
+case ${1:-} in
+apply)
+    mkdir -p "$keep"
+    if [ -e "$bin/systemctl" ] && ! is_ours "$bin/systemctl" "$shim"; then
+        mv -f "$bin/systemctl" "$keep/systemctl"
+    fi
+    ln -sfn "$shim" "$bin/systemctl"
+    for n in reboot poweroff halt shutdown; do
+        # systemd ships these as symlinks to systemctl; make sure they exist
+        # even when systemd is not installed.
+        if [ ! -e "$bin/$n" ] && [ ! -L "$bin/$n" ]; then ln -s systemctl "$bin/$n"; fi
+    done
+    if ! is_ours "$bin/init" openrc-init; then
+        if [ -L "$bin/init" ]; then readlink "$bin/init" > "$keep/init.target"; fi
+        ln -sfn openrc-init "$bin/init"
+    fi
+    ;;
+restore)
+    if is_ours "$bin/systemctl" "$shim"; then
+        rm -f "$bin/systemctl"
+        if [ -e "$keep/systemctl" ]; then mv -f "$keep/systemctl" "$bin/systemctl"; fi
+    fi
+    if is_ours "$bin/init" openrc-init; then
+        rm -f "$bin/init"
+        if [ -s "$keep/init.target" ]; then ln -s "$(cat "$keep/init.target")" "$bin/init"; fi
+    fi
+    rm -f "$keep/init.target"
+    if [ ! -e "$bin/systemctl" ]; then
+        for n in reboot poweroff halt shutdown; do
+            if is_ours "$bin/$n" systemctl; then rm -f "$bin/$n"; fi
+        done
+    fi
+    ;;
+*)
+    echo "usage: serial-openrc-divert apply|restore" >&2
+    exit 2
+    ;;
+esac

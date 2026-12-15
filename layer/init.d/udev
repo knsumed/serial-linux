@@ -1,0 +1,19 @@
+#!/usr/bin/openrc-run
+# The udev daemon from the systemd-udev package, run without systemd.
+
+description="Device event manager"
+supervisor=supervise-daemon
+command=/usr/lib/systemd/systemd-udevd
+pidfile=/run/udev.supervisor.pid
+
+depend() {
+	need sysfs devfs
+	before fsck
+	provide dev
+	keyword -docker -podman -lxc -systemd-nspawn -prefix -vserver
+}
+
+start_pre() {
+	# never let the kernel fall back to the old hotplug helper
+	if [ -e /proc/sys/kernel/hotplug ]; then echo "" > /proc/sys/kernel/hotplug; fi
+}

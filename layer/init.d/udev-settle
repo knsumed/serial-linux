@@ -1,0 +1,15 @@
+#!/usr/bin/openrc-run
+
+description="Wait until udev has handled the boot-time device events"
+
+depend() {
+	need udev-trigger
+	before fsck localmount
+	keyword -docker -podman -lxc -systemd-nspawn -prefix -vserver
+}
+
+start() {
+	ebegin "Waiting for device events"
+	udevadm settle --timeout=30
+	eend $?
+}

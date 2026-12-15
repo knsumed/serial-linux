@@ -1,0 +1,318 @@
+#!/bin/sh
+# systemctl for OpenRC - enough of the systemctl command line for RPM
+# scriptlets, admin habits and tools that shell out to it.
+#
+# Also answers as reboot, poweroff, halt and shutdown, which Fedora ships as
+# symlinks to systemctl.
+#
+# Service verbs are forwarded to rc-service / rc-update. Units that have no
+# OpenRC script yet are translated on the fly by serial-rc-sync.
+
+: "${SERIAL_INITD:=/etc/init.d}"
+: "${SERIAL_ETC_UNITS:=/etc/systemd/system}"
+: "${SERIAL_LIB_UNITS:=/usr/lib/systemd/system}"
+: "${SERIAL_PRESET_DIRS:=/etc/systemd/system-preset /run/systemd/system-preset /usr/lib/systemd/system-preset}"
+
+me=${0##*/}
+die() { echo "$me: $*" >&2; exit 1; }
+booted() { [ -e /run/openrc/softlevel ]; }
+
+# ---- power ----------------------------------------------------------------
+power() { # action time
+    if ! booted; then die "not booted with OpenRC, refusing to $1"; fi
+    exec openrc-shutdown "--$1" "${2:-now}"
+}
+
+case $me in
+    reboot) power reboot ;;
+    poweroff) power poweroff ;;
+    halt) power halt ;;
+    shutdown)
+        act=poweroff when=
+        for a; do
+            case $a in
+                -r|--reboot) act=reboot ;;
+                -h|-P|--poweroff) act=poweroff ;;
+                -H|--halt) act=halt ;;
+                -c) exec openrc-shutdown --cancel ;;
+                -k|--no-wall) ;;
+                -*) ;;
+                *) [ -z "$when" ] && when=$a ;;
+            esac
+        done
+        power "$act" "${when:-+1}"
+        ;;
+esac
+
+# ---- options --------------------------------------------------------------
+now=0 quiet=0 user=0 root='' value=0 props='' verb=''
+set_units=''
+while [ $# -gt 0 ]; do
+    case $1 in
+        --now) now=1 ;;
+        -q|--quiet) quiet=1 ;;
+        --user|--global) user=1 ;;
+        --system) ;;
+        --value) value=1 ;;
+        --version) echo "systemd 262 (serial-openrc shim)"; echo "+OPENRC -SYSTEMD"; exit 0 ;;
+        -h|--help) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 0 ;;
+        --root=*) root=${1#--root=} ;;
+        --root) root=$2; shift ;;
+        -p|--property) props="$props $(echo "$2" | tr ',' ' ')"; shift ;;
+        --property=*) props="$props $(echo "${1#--property=}" | tr ',' ' ')" ;;
+        -p*) props="$props $(echo "${1#-p}" | tr ',' ' ')" ;;
+        -t|--type|--state|-s|--signal|-n|--lines|-o|--output|--job-mode|--kill-whom|--kill-who|-M|--machine|-H|--host|--what|--preset-mode)
+            shift ;;
+        --) shift; while [ $# -gt 0 ]; do set_units="$set_units $1"; shift; done; break ;;
+        -*) ;;
+        *) if [ -z "$verb" ]; then verb=$1; else set_units="$set_units $1"; fi ;;
+    esac
+    shift
+done
+# shellcheck disable=SC2086
+set -- $set_units
+
+# Per-user managers do not exist here. Scriptlets ask for them all the time,
+# so configuration verbs succeed quietly and runtime verbs say no.
+if [ "$user" = 1 ]; then
+    case $verb in
+        enable|disable|preset|preset-all|daemon-reload|daemon-reexec|mask|unmask|is-enabled|try-restart|condrestart|reload-or-restart|try-reload-or-restart|set-environment|import-environment|unset-environment) exit 0 ;;
+        *) die "there is no per-user service manager under OpenRC" ;;
+    esac
+fi
+
+# Offline operation on another root: let that root's own systemctl do it.
+if [ -n "$root" ] && [ "$root" != / ]; then
+    [ -x "$root/usr/bin/systemctl" ] || exit 0
+    exec chroot "$root" /usr/bin/systemctl "$verb" "$@"
+fi
+
+# ---- unit names -----------------------------------------------------------
+# sets: n (OpenRC name, empty when the unit has no service behind it)
+resolve() {
+    n=
+    case $1 in
+        *.service) n=${1%.service} ;;
+        *.socket) n=${1%.socket} ;;
+        *.target|*.timer|*.path|*.mount|*.automount|*.slice|*.scope|*.swap|*.device) return 0 ;;
+        *) n=$1 ;;
+    esac
+    case $n in
+        dbus-broker|messagebus) n=dbus ;;
+        systemd-udevd) n=udev ;;
+        systemd-logind) n=elogind ;;
+        systemd-tmpfiles-setup) n=tmpfiles-setup ;;
+        systemd-sysctl) n=sysctl ;;
+        systemd-modules-load) n=modules ;;
+    esac
+    if [ ! -e "$SERIAL_INITD/$n" ]; then
+        serial-rc-sync "$n.service" >/dev/null 2>&1
+    fi
+}
+
+have() { [ -n "$n" ] && [ -e "$SERIAL_INITD/$n" ]; }
+notfound() { [ "$quiet" = 1 ] || echo "Unit $1 not found." >&2; }
+
+state() { # prints active|inactive|failed for $n
+    rc-service "$n" status >/dev/null 2>&1
+    case $? in
+        0) echo active ;;
+        32) echo failed ;;
+        *) echo inactive ;;
+    esac
+}
+
+enabled() { rc-update show 2>/dev/null | grep -q "^ *$n |.*[a-z]"; }
+
+# ---- presets --------------------------------------------------------------
+# prints enable or disable for a unit name, following systemd.preset(5)
+preset_of() {
+    names=$(for d in $SERIAL_PRESET_DIRS; do ls "$d" 2>/dev/null; done | grep '\.preset$' | sort -u)
+    for f in $names; do
+        for d in $SERIAL_PRESET_DIRS; do
+            [ -r "$d/$f" ] || continue
+            while read -r action pat _; do
+                case $action in enable|disable|ignore) ;; *) continue ;; esac
+                # shellcheck disable=SC2254
+                case $1 in $pat) echo "$action"; return ;; esac
+            done < "$d/$f"
+            break
+        done
+    done
+    echo enable
+}
+
+preset_unit() {
+    resolve "$1"
+    have || return 0
+    act=$(preset_of "$n.service")
+    # a socket-activated service has to run all the time here
+    if [ "$act" != enable ] && [ -e "$SERIAL_LIB_UNITS/$n.socket" ] && [ "$(preset_of "$n.socket")" = enable ]; then
+        act=enable
+    fi
+    case $act in
+        enable) rc-update -q add "$n" default >/dev/null 2>&1 ;;
+        disable) rc-update -q -a del "$n" >/dev/null 2>&1 ;;
+    esac
+    return 0
+}
+
+# ---- verbs ----------------------------------------------------------------
+st=0
+case $verb in
+    start|stop|restart|reload|try-restart|condrestart|reload-or-restart|try-reload-or-restart|force-reload)
+        if ! booted; then
+            [ "$quiet" = 1 ] || echo "Not booted with OpenRC, ignoring: $verb $*" >&2
+            exit 0
+        fi
+        for u; do
+            resolve "$u"
+            if [ -z "$n" ]; then continue; fi
+            if ! have; then notfound "$u"; st=5; continue; fi
+            case $verb in
+                start|stop|restart|reload) rc-service "$n" "$verb" || st=1 ;;
+                try-restart|condrestart) rc-service --ifstarted "$n" restart || st=1 ;;
+                reload-or-restart|force-reload) rc-service "$n" reload 2>/dev/null || rc-service "$n" restart || st=1 ;;
+                try-reload-or-restart) rc-service --ifstarted "$n" reload 2>/dev/null || rc-service --ifstarted "$n" restart || st=1 ;;
+            esac
+        done
+        ;;
+    status)
+        [ $# -gt 0 ] || exec rc-status
+        for u; do
+            resolve "$u"
+            if ! have; then notfound "$u"; st=4; continue; fi
+            rc-service "$n" status || st=3
+        done
+        ;;
+    is-active)
+        st=3
+        for u; do
+            resolve "$u"
+            if have; then s=$(state); else s=inactive; fi
+            [ "$quiet" = 1 ] || echo "$s"
+            [ "$s" = active ] && st=0
+        done
+        ;;
+    is-failed)
+        st=1
+        for u; do
+            resolve "$u"
+            if have; then s=$(state); else s=inactive; fi
+            [ "$quiet" = 1 ] || echo "$s"
+            [ "$s" = failed ] && st=0
+        done
+        ;;
+    is-enabled)
+        st=1
+        for u; do
+            resolve "$u"
+            if ! have; then [ "$quiet" = 1 ] || echo not-found; continue; fi
+            if enabled; then s=enabled; st=0; else s=disabled; fi
+            [ "$quiet" = 1 ] || echo "$s"
+        done
+        ;;
+    enable|reenable)
+        for u; do
+            resolve "$u"
+            if [ -z "$n" ]; then continue; fi
+            if ! have; then notfound "$u"; st=1; continue; fi
+            rc-update -q add "$n" default >/dev/null 2>&1
+            [ "$quiet" = 1 ] || echo "Enabled $n in runlevel default."
+            if [ "$now" = 1 ] && booted; then rc-service "$n" start || st=1; fi
+        done
+        ;;
+    disable)
+        for u; do
+            resolve "$u"
+            have || continue
+            if [ "$now" = 1 ] && booted; then rc-service "$n" stop || st=1; fi
+            rc-update -q -a del "$n" >/dev/null 2>&1
+            [ "$quiet" = 1 ] || echo "Disabled $n."
+        done
+        ;;
+    mask)
+        for u; do
+            case $u in *.*) ;; *) u=$u.service ;; esac
+            resolve "$u"
+            if have && [ "$now" = 1 ] && booted; then rc-service "$n" stop; fi
+            mkdir -p "$SERIAL_ETC_UNITS" && ln -sf /dev/null "$SERIAL_ETC_UNITS/$u"
+            serial-rc-sync "$u" >/dev/null 2>&1
+        done
+        ;;
+    unmask)
+        for u; do
+            case $u in *.*) ;; *) u=$u.service ;; esac
+            if [ -L "$SERIAL_ETC_UNITS/$u" ] && [ "$(readlink "$SERIAL_ETC_UNITS/$u")" = /dev/null ]; then
+                rm -f "$SERIAL_ETC_UNITS/$u"
+            fi
+            serial-rc-sync "$u" >/dev/null 2>&1
+        done
+        ;;
+    preset)
+        for u; do preset_unit "$u"; done
+        ;;
+    preset-all)
+        serial-rc-sync >/dev/null 2>&1
+        for s in "$SERIAL_INITD"/*; do
+            sed -n 2p "$s" 2>/dev/null | grep -q '^# serial-unit2rc:generated' || continue
+            preset_unit "${s##*/}.service"
+        done
+        ;;
+    daemon-reload)
+        serial-rc-sync >/dev/null || st=1
+        ;;
+    daemon-reexec|reset-failed|set-environment|unset-environment|import-environment|set-default|isolate)
+        ;;
+    get-default)
+        echo multi-user.target
+        ;;
+    is-system-running)
+        if booted; then echo running; else echo offline; st=1; fi
+        ;;
+    list-units|list-unit-files|'')
+        exec rc-status --servicelist
+        ;;
+    list-timers|list-sockets|list-jobs|list-dependencies|list-machines)
+        ;;
+    cat)
+        for u; do
+            resolve "$u"
+            if have; then cat "$SERIAL_INITD/$n"; else notfound "$u"; st=1; fi
+        done
+        ;;
+    show)
+        for u; do
+            resolve "$u"
+            if have; then
+                s=$(state); load=loaded
+                if enabled; then en=enabled; else en=disabled; fi
+            else
+                s=inactive; load=not-found; en=
+            fi
+            case $s in active) sub=running ;; failed) sub=failed ;; *) sub=dead ;; esac
+            for p in ${props:-Id LoadState ActiveState SubState UnitFileState}; do
+                case $p in
+                    Id) v=$u ;;
+                    LoadState) v=$load ;;
+                    ActiveState) v=$s ;;
+                    SubState) v=$sub ;;
+                    UnitFileState) v=$en ;;
+                    *) v= ;;
+                esac
+                if [ "$value" = 1 ]; then echo "$v"; else echo "$p=$v"; fi
+            done
+        done
+        ;;
+    reboot|poweroff|halt)
+        power "$verb"
+        ;;
+    suspend|hibernate)
+        if command -v loginctl >/dev/null 2>&1; then exec loginctl "$verb"; fi
+        case $verb in suspend) echo mem ;; hibernate) echo disk ;; esac > /sys/power/state
+        ;;
+    *)
+        die "'$verb' is not supported under OpenRC"
+        ;;
+esac
+exit $st

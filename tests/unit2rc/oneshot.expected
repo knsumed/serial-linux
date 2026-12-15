@@ -1,0 +1,60 @@
+#!/usr/bin/openrc-run
+# serial-unit2rc:generated from oneshot.service
+# This file is regenerated when the unit changes. To take it over, delete
+# the line above and edit freely: it will then be left alone.
+# Dropped (no OpenRC equivalent): ProtectSystem PrivateTmp
+
+description='Demo oneshot.service oneshot'
+
+depend() {
+	need dbus
+	after dbus localmount
+	:
+}
+
+unit_env() {
+	export A='1'
+	export B='two words'
+	export C='x'
+	:
+}
+
+unit_conditions() {
+	! [ -e '/etc/demo-disabled' ] || return 1
+	:
+}
+
+unit_mainpid() {
+	[ -n "${pidfile:-}" ] && cat "$pidfile" 2>/dev/null
+}
+
+start_pre() {
+	unit_env
+	checkpath -d -m 0750 -o 'demo:' '/run/demo'
+	checkpath -d -m 0750 -o 'demo:' '/run/demo/sub'
+	runuser -u 'demo' -- /usr/bin/true pre || :
+	:
+}
+
+start() {
+	if ! unit_conditions; then
+		ewarn "$RC_SVCNAME: start condition not met, skipping"
+		return 0
+	fi
+	ebegin "Running $RC_SVCNAME"
+	unit_start
+	eend $?
+}
+
+unit_start() {
+	runuser -u 'demo' -- /usr/bin/echo one /run/oneshot || return 1
+	/usr/bin/echo two || return 1
+	:
+}
+
+stop() {
+	unit_env
+	ebegin "Stopping $RC_SVCNAME"
+	runuser -u 'demo' -- /usr/bin/echo bye || :
+	eend 0
+}

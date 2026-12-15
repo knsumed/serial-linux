@@ -1,0 +1,26 @@
+--- a/src/openrc-init/openrc-init.c	2026-12-15 09:28:04.470181567 +0000
++++ b/src/openrc-init/openrc-init.c	2026-12-15 09:28:04.487962731 +0000
+@@ -364,11 +364,19 @@
+ 	/* set default path */
+ 	setenv("PATH", path_default, 1);
+ 
+-	if ((fifo = open_rwfifo(RC_INIT_FIFO, true)) == -1)
+-		perror("open_rwfifo");
+-
+-	if (!reexec)
++	/*
++	 * On a fresh boot the service directory does not exist until the
++	 * sysinit runlevel has mounted /run, so the fifo can only be created
++	 * once init() is done. After a reexec it is already there.
++	 */
++	if (reexec) {
++		if ((fifo = open_rwfifo(RC_INIT_FIFO, true)) == -1)
++			perror("open_rwfifo");
++	} else {
+ 		init(cmdline_runlevel);
++		if ((fifo = open_rwfifo(RC_INIT_FIFO, true)) == -1)
++			perror("open_rwfifo");
++	}
+ 
+ 	for (;;) {
+ 		enum { FD_FIFO, FD_SIG, FD_COUNT };

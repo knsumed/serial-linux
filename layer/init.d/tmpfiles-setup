@@ -1,0 +1,17 @@
+#!/usr/bin/openrc-run
+
+description="Create volatile files and directories (tmpfiles.d)"
+
+depend() {
+	need localmount
+	after bootmisc
+	before logger
+}
+
+start() {
+	ebegin "Setting up tmpfiles.d entries"
+	systemd-tmpfiles --create --remove --boot --exclude-prefix=/dev
+	# systemd-tmpfiles exits non-zero on entries it had to skip, as it does
+	# under systemd, where that is not fatal either
+	eend 0
+}

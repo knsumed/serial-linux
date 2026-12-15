@@ -1,0 +1,64 @@
+#!/usr/bin/openrc-run
+# serial-unit2rc:generated from sshd.service
+# This file is regenerated when the unit changes. To take it over, delete
+# the line above and edit freely: it will then be left alone.
+
+description='OpenSSH server daemon'
+
+supervisor=supervise-daemon
+command='/usr/sbin/sshd'
+command_args='-D $OPTIONS'
+pidfile='/run/sshd.supervisor.pid'
+respawn_delay=42
+notify=socket:ready
+retry='TERM/90/KILL/5'
+output_log='/var/log/rc/sshd.log'
+error_log='/var/log/rc/sshd.log'
+extra_started_commands="reload"
+
+depend() {
+	need localmount
+	use ssh-host-keys-migration
+	after bootmisc net
+	:
+}
+
+unit_env() {
+	if [ -r '/etc/sysconfig/sshd' ]; then set -a; . '/etc/sysconfig/sshd'; set +a; fi
+	:
+}
+
+unit_conditions() {
+	:
+}
+
+unit_mainpid() {
+	service_get_value child_pid
+}
+
+start_pre() {
+	unit_env
+	checkpath -d -m 0755 /var/log/rc
+	:
+}
+
+start() {
+	if ! unit_conditions; then
+		ewarn "$RC_SVCNAME: start condition not met, skipping"
+		return 0
+	fi
+	default_start
+}
+
+reload() {
+	unit_env
+	MAINPID=$(unit_mainpid)
+	ebegin "Reloading $RC_SVCNAME"
+	unit_reload
+	eend $?
+}
+
+unit_reload() {
+	/bin/kill -HUP $MAINPID || return 1
+	:
+}

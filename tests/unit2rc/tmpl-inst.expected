@@ -1,0 +1,46 @@
+#!/usr/bin/openrc-run
+# serial-unit2rc:generated from tmpl@.service
+# This file is regenerated when the unit changes. To take it over, delete
+# the line above and edit freely: it will then be left alone.
+
+description='Template for abc'
+
+command='/usr/bin/sleep-tmpl'
+command_args='--id abc --name tmpl@abc.service'
+command_background=true
+pidfile='/run/tmpl@abc.pid'
+retry='TERM/90/KILL/5'
+output_log='/var/log/rc/tmpl@abc.log'
+error_log='/var/log/rc/tmpl@abc.log'
+
+depend() {
+	need localmount
+	after bootmisc
+	:
+}
+
+unit_env() {
+	:
+}
+
+unit_conditions() {
+	:
+}
+
+unit_mainpid() {
+	[ -n "${pidfile:-}" ] && cat "$pidfile" 2>/dev/null
+}
+
+start_pre() {
+	unit_env
+	checkpath -d -m 0755 /var/log/rc
+	:
+}
+
+start() {
+	if ! unit_conditions; then
+		ewarn "$RC_SVCNAME: start condition not met, skipping"
+		return 0
+	fi
+	default_start
+}

@@ -1,0 +1,4 @@
+[Unit]
+Description=Nothing to run
+[Install]
+WantedBy=multi-user.target

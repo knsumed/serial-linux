@@ -1,0 +1,38 @@
+# Units serial-rc-sync never turns into OpenRC scripts, one shell pattern per
+# line. Add your own in /etc/serial-openrc/unit2rc.skip.
+
+# systemd's own machinery
+systemd-*.service
+initrd-*.service
+dracut-*.service
+emergency.service
+rescue.service
+debug-shell.service
+system-update-cleanup.service
+user-runtime-dir@*.service
+user@*.service
+kmod-static-nodes.service
+ldconfig.service
+quotaon.service
+rc-local.service
+halt-local.service
+modprobe@*.service
+capsule@*.service
+soft-reboot.service
+breakpoint-*.service
+
+# offline updates reboot into system-update.target, which does not exist here
+dnf5-offline-transaction*.service
+dnf-system-upgrade*.service
+packagekit-offline-update.service
+
+# covered by a native OpenRC service
+dbus.service
+dbus-daemon.service
+dbus-broker.service
+messagebus.service
+getty@*.service
+serial-getty@*.service
+console-getty.service
+container-getty@*.service
+autovt@*.service

@@ -20,8 +20,12 @@ jobs:
             dnf -y -q install rpm-build rpmdevtools meson gcc pam-devel libcap-devel audit-libs-devel \
                 libxcrypt-devel createrepo_c gawk findutils diffutils curl "dnf5-command(builddep)"
             scripts/build-rpms.sh'
+          # the container wrote these as root
+          sudo chown -R "$(id -u):$(id -g)" out sources
       - name: Build the ISO
-        run: iso/build.sh "${{ inputs.version }}"
+        run: |
+          iso/build.sh "${{ inputs.version }}"
+          sudo chown -R "$(id -u):$(id -g)" out
       - name: Publish the pre-release
         env:
           GH_TOKEN: ${{ github.token }}

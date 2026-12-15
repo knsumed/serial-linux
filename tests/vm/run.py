@@ -222,6 +222,20 @@ def checks(vm, a):
 def graphical(vm, expect, shot):
     loginctl = "/usr/libexec/elogind-tools/loginctl"
     print("--- graphical login")
+    # sddm logs to the journal only. Catch what it sends, to have something
+    # to show when a check fails.
+    listener = (
+        "import socket,os\n"
+        "s=socket.socket(socket.AF_UNIX,socket.SOCK_DGRAM)\n"
+        "os.makedirs('/run/systemd/journal',exist_ok=True)\n"
+        "s.bind('/run/systemd/journal/socket'); os.chmod('/run/systemd/journal/socket',0o666)\n"
+        "f=open('/root/journal.log','ab',0)\n"
+        "while True:\n"
+        "    d=s.recv(65536)\n"
+        "    f.write(b' '.join(l for l in d.split(b'\\n') if l.startswith((b'MESSAGE=',b'SYSLOG_IDENTIFIER=')))+b'\\n')\n")
+    import base64
+    vm.run("echo %s | base64 -d > /tmp/journal.py; echo lain | sudo -S -p '' sh -c 'nohup python3 /tmp/journal.py >/dev/null 2>&1 &'"
+           % base64.b64encode(listener.encode()).decode(), 60)
     expect("elogind is running", "rc-service elogind status >/dev/null")
     expect("display manager is running", "rc-service sddm status >/dev/null")
     expect("an X server is up", "for i in $(seq 150); do pgrep -x Xorg >/dev/null && break; sleep 2; done; pgrep -x Xorg >/dev/null", timeout=400)
@@ -243,9 +257,7 @@ def graphical(vm, expect, shot):
     shot("vm-session.png")
     if fails:
         sudo = "echo lain | sudo -S -p '' "
-        for c in ("tail -n 40 /var/log/sddm.log", "tail -n 30 /var/log/rc/sddm.log",
-                  "sh -c 'tail -n 25 /var/lib/sddm/.local/share/sddm/*.log'",
-                  "sh -c 'grep -E \"EE|WW|modeset|VT\" /var/log/Xorg.0.log /var/lib/sddm/.local/share/xorg/*.log | tail -n 30'",
+        for c in ("tail -n 60 /root/journal.log", "sh -c 'grep -E \"EE|WW\" /var/log/Xorg.0.log | tail -n 20'",
                   "sh -c 'ps -eo pid,tty,user,args | grep -E \"[s]ddm|[X]org|[i]3|[e]logind\"; fgconsole'",
                   loginctl + " list-sessions"):
             rc, out = vm.run(sudo + c, 60)

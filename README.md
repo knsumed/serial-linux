@@ -21,6 +21,8 @@ graphical login (SDDM) and an i3 session, and the theme.
 | `packaging/serial-branding/` | RPMs of the theme: console, fastfetch, SDDM, GRUB, wallpaper |
 | `layer/` | the layer itself: tools, native services, quirks, dracut module |
 | `branding/` | palette, logos, artwork, SDDM and GRUB themes |
+| `installer/` | the installer's menu (`serial-install`); it does not install yet |
+| `desktops/` | the desktops and window managers the installer offers |
 | `tests/` | translator tests, container boot test, VM boot test, GRUB menu test |
 | `docs/` | notes and screenshots of each step |
 
@@ -50,6 +52,7 @@ libxcrypt-devel createrepo_c`:
     tests/boot/run.sh           # boots a container with openrc-init (needs docker)
     tests/vm/build.sh elogind sddm sddm-x11 xorg-x11-server-Xorg i3 xterm feh serial-branding-sddm
     tests/vm/run.py --graphical # boots that image in QEMU: console login, SDDM, i3
+    tests/installer/run.sh      # drives the installer menu through a dry run (needs tmux)
     tests/grub/build.sh && tests/grub/shot.py grub.png   # GRUB menu with the theme
 
 ## License

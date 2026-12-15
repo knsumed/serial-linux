@@ -1,0 +1,15 @@
+# Desktops and window managers the installer offers.
+# id	kind	name	dnf arguments	session	status
+# kind: de = desktop environment, wm = window manager
+# session: file the display manager starts (under /usr/share/xsessions or
+#          /usr/share/wayland-sessions)
+# status: tested = logged into under OpenRC in tests/vm; untested = packages
+#         resolve on Fedora 45, nothing more is known
+# The first line is the default choice.
+kde	de	KDE Plasma	@kde-desktop	wayland-sessions/plasma.desktop	untested
+cinnamon	de	Cinnamon	@cinnamon-desktop	xsessions/cinnamon.desktop	untested
+xfce	de	Xfce	@xfce-desktop	xsessions/xfce.desktop	untested
+mate	de	MATE	@mate-desktop	xsessions/mate.desktop	untested
+i3	wm	i3	i3 i3status dmenu xterm feh	xsessions/i3.desktop	tested
+bspwm	wm	bspwm	bspwm sxhkd dmenu xterm feh	xsessions/bspwm.desktop	untested
+sway	wm	Sway	sway swaybg foot	wayland-sessions/sway.desktop	untested

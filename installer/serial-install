@@ -1,0 +1,543 @@
+#!/usr/bin/env python3
+"""serial-install: the Serial Linux installer, a full-screen menu for the console.
+
+    serial-install [--dry-run] [--config FILE]
+
+Every entry on the left is one setting. Nothing touches the disk before
+"Install" is chosen and confirmed. The answers are written to a JSON file
+(--config, default /tmp/serial-install.json) and handed to
+serial-install-backend, which does the work.
+
+--dry-run stops after writing that file.
+"""
+import curses, json, os, shutil, subprocess, sys
+
+VERSION = "0.1.0"
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+# branding/palette.md, as curses wants it (0-1000). On the Linux console the
+# vt-palette service has already set these and nothing is changed here.
+PALETTE = ["291b1b", "601e29", "7fa89e", "b89b8f", "5c6169", "848291", "8b9da4", "ddd2cd"]
+BLACK, RED, GREEN, BROWN, BLUE, MAGENTA, CYAN, WHITE = range(8)
+P_TEXT, P_BAR, P_ACCENT, P_BOX, P_SELECT, P_DIM, P_ERROR = range(1, 8)
+
+
+def read_lines(cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return []
+
+
+# ---------------------------------------------------------------- choices
+
+def keyboard_layouts():
+    out, section = [], False
+    for path in ("/usr/share/X11/xkb/rules/base.lst", "/usr/share/X11/xkb/rules/evdev.lst"):
+        if os.path.exists(path):
+            for line in open(path, errors="replace"):
+                if line.startswith("!"):
+                    section = line.strip() == "! layout"
+                elif section and line.strip():
+                    code, _, name = line.strip().partition(" ")
+                    out.append((code, "%s  (%s)" % (name.strip(), code)))
+            break
+    return sorted(out, key=lambda x: x[1]) or [(c, c) for c in ("us", "gb", "fr", "de", "es", "it", "ca", "be", "ch")]
+
+
+def languages():
+    names = [("en_US.UTF-8", "English (United States)"), ("en_GB.UTF-8", "English (United Kingdom)"),
+             ("fr_FR.UTF-8", "Français (France)"), ("fr_CA.UTF-8", "Français (Canada)"),
+             ("de_DE.UTF-8", "Deutsch"), ("es_ES.UTF-8", "Español"), ("it_IT.UTF-8", "Italiano"),
+             ("pt_BR.UTF-8", "Português (Brasil)"), ("nl_NL.UTF-8", "Nederlands"), ("pl_PL.UTF-8", "Polski"),
+             ("ru_RU.UTF-8", "Русский"), ("ja_JP.UTF-8", "日本語"), ("zh_CN.UTF-8", "中文 (简体)")]
+    return [(c, "%s  (%s)" % (n, c)) for c, n in names]
+
+
+def timezones():
+    zones = []
+    for path in ("/usr/share/zoneinfo/tzdata.zi", "/usr/share/zoneinfo/zone1970.tab", "/usr/share/zoneinfo/zone.tab"):
+        if not os.path.exists(path):
+            continue
+        for line in open(path, errors="replace"):
+            f = line.split()
+            if path.endswith(".zi"):
+                if f and f[0] in ("Z", "L") and "/" in f[-1 if f[0] == "L" else 1]:
+                    zones.append(f[2] if f[0] == "L" else f[1])
+            elif f and not line.startswith("#") and len(f) >= 3:
+                zones.append(f[2])
+        break
+    zones = sorted(set(zones)) or ["Europe/Paris", "Europe/London", "America/New_York", "America/Montreal", "Asia/Tokyo"]
+    return [("UTC", "UTC")] + [(z, z) for z in zones]
+
+
+def disks():
+    out = []
+    if os.environ.get("SERIAL_INSTALL_DISKS"):   # for tests
+        return [(d, "%-15s test disk" % d) for d in os.environ["SERIAL_INSTALL_DISKS"].split()]
+    try:
+        data = json.loads(subprocess.run(["lsblk", "-dn", "-b", "--json", "-o", "NAME,SIZE,MODEL,TYPE,RM,RO"],
+                                         capture_output=True, text=True, timeout=20).stdout)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return out
+    for d in data.get("blockdevices", []):
+        if d.get("type") != "disk" or d.get("ro") in (True, "1", 1) or d["name"].startswith(("zram", "loop", "sr")):
+            continue
+        size = int(d.get("size") or 0) / 1e9
+        out.append(("/dev/" + d["name"], "/dev/%-10s %7.1f GB  %s" % (d["name"], size, (d.get("model") or "").strip())))
+    return out
+
+
+def desktops():
+    out = []
+    for path in (os.path.join(HERE, "..", "desktops", "catalogue.tsv"), "/usr/share/serial-linux/desktops.tsv"):
+        if os.path.exists(path):
+            for line in open(path):
+                f = line.rstrip("\n").split("\t")
+                if len(f) >= 5 and not line.startswith("#"):
+                    kind = "desktop" if f[1] == "de" else "window manager"
+                    out.append((f[0], "%-12s %s" % (f[2], kind)))
+            break
+    return out + [("none", "None         console only")]
+
+
+def online():
+    if os.environ.get("SERIAL_INSTALL_ASSUME_ONLINE"):   # for tests
+        return True
+    if shutil.which("nmcli"):
+        state = read_lines(["nmcli", "-t", "-f", "STATE", "general"])
+        return bool(state) and state[0].startswith("connected")
+    return any(l.startswith("default") for l in read_lines(["ip", "route"]))
+
+
+# ---------------------------------------------------------------- settings
+
+DEFAULTS = {
+    "keyboard": "us", "language": "en_US.UTF-8", "timezone": "UTC",
+    "disk": "", "partitioning": "auto", "snapshots": "yes", "swap": "none",
+    "hostname": "serial", "root_password": "", "user": "", "user_password": "", "user_admin": "yes",
+    "desktop": "kde", "graphics": "auto", "browser": "waterfox", "devtools": "yes",
+}
+
+# (key, label) or None for a gap. Keys starting with "!" are actions.
+MENU = [
+    ("!network", "Internet connection"), None,
+    ("keyboard", "Keyboard layout"), ("language", "Language"), ("timezone", "Timezone"), None,
+    ("disk", "Disk"), ("partitioning", "Partitioning"), ("snapshots", "Snapshots"), ("swap", "Swap"), None,
+    ("hostname", "Hostname"), ("root_password", "Root password"), ("!user", "User account"), None,
+    ("desktop", "Desktop"), ("graphics", "Graphics driver"), ("browser", "Web browser"),
+    ("devtools", "Development tools"), None,
+    ("!install", "Install"), ("!quit", "Quit"),
+]
+
+FIXED = {
+    "partitioning": [("auto", "Automatic   erase the disk: EFI + one btrfs volume"),
+                     ("manual", "Manual      open a shell and a partition editor")],
+    "snapshots": [("yes", "Yes   snapshot before every lain update, restore from the boot menu"), ("no", "No")],
+    "swap": [("none", "None"), ("file", "Swap file  as large as the memory, up to 8 GB")],
+    "graphics": [("auto", "Automatic   open drivers for whatever is detected"), ("intel", "Intel"),
+                 ("amd", "AMD"), ("nvidia", "NVIDIA      open driver (nouveau)"), ("vm", "Virtual machine")],
+    "browser": [("waterfox", "Waterfox   Flatpak"), ("helium", "Helium     Flatpak"), ("none", "None")],
+    "devtools": [("yes", "Yes   git, gcc, make and friends"), ("no", "No")],
+}
+
+HELP = {
+    "!network": "Packages are downloaded during the installation, so a connection is required.",
+    "keyboard": "Layout for the console and the desktop.",
+    "language": "Language of the installed system.",
+    "timezone": "Used for the clock.",
+    "disk": "The disk Serial Linux is installed on.",
+    "partitioning": "Automatic erases the whole disk. Manual lets you prepare and mount everything yourself.",
+    "snapshots": "btrfs snapshots of the system, taken automatically.",
+    "swap": "Space the system can use when memory runs out.",
+    "hostname": "The name of this computer on the network.",
+    "root_password": "Password of the administrator account. Leave empty to lock that account; the user below can then use sudo.",
+    "!user": "Your own account.",
+    "desktop": "Installed with dnf during the installation. The login screen is the same for all of them.",
+    "graphics": "Which graphics drivers to install.",
+    "browser": "Installed as a Flatpak.",
+    "devtools": "Compilers and git.",
+    "!install": "Write everything to the disk. You are asked to confirm first.",
+    "!quit": "Leave without changing anything.",
+}
+
+
+class Installer:
+    def __init__(self, scr, args):
+        self.scr, self.args = scr, args
+        self.cfg = dict(DEFAULTS)
+        self.rows = [m for m in MENU]
+        self.pos = 0
+        self.top = 0
+        self.choices = dict(FIXED)
+        self.choices.update(keyboard=keyboard_layouts(), language=languages(), timezone=timezones(), desktop=desktops())
+        self.net = online()
+        self.colors()
+
+    # ------------------------------------------------------------ drawing
+    def colors(self):
+        curses.curs_set(0)
+        curses.use_default_colors()
+        if curses.can_change_color() and os.environ.get("TERM") != "linux":
+            for i, h in enumerate(PALETTE):
+                curses.init_color(i, *(int(h[j:j + 2], 16) * 1000 // 255 for j in (0, 2, 4)))
+        for pair, fg, bg in ((P_TEXT, WHITE, BLACK), (P_BAR, BLACK, BROWN), (P_ACCENT, BROWN, BLACK),
+                             (P_BOX, BROWN, BLACK), (P_SELECT, BLACK, BROWN), (P_DIM, MAGENTA, BLACK),
+                             (P_ERROR, RED, WHITE)):
+            curses.init_pair(pair, fg, bg)
+        self.scr.bkgd(" ", curses.color_pair(P_TEXT))
+
+    def put(self, y, x, text, attr=0):
+        h, w = self.scr.getmaxyx()
+        if 0 <= y < h and 0 <= x < w - 1:
+            try:
+                self.scr.addnstr(y, x, text, w - 1 - x, attr)
+            except curses.error:
+                pass
+
+    def frame(self, hints):
+        self.scr.erase()
+        h, w = self.scr.getmaxyx()
+        bar = curses.color_pair(P_BAR)
+        self.put(1, 2, ("Serial Linux installer - serial-install %s" % VERSION).center(w - 4), bar)
+        self.put(h - 2, 2, ("  " + hints).ljust(w - 4), bar)
+        return h, w
+
+    def box(self, y, x, h, w, title):
+        attr = curses.color_pair(P_BOX)
+        self.put(y, x, "┌" + "─" * (w - 2) + "┐", attr)
+        for i in range(1, h - 1):
+            self.put(y + i, x, "│", attr)
+            self.put(y + i, x + w - 1, "│", attr)
+        self.put(y + h - 1, x, "└" + "─" * (w - 2) + "┘", attr)
+        self.put(y, x + 2, " %s " % title, attr)
+
+    def wrap(self, text, width):
+        lines = []
+        for para in text.split("\n"):
+            line = ""
+            for word in para.split(" "):
+                if line and len(line) + 1 + len(word) > width:
+                    lines.append(line)
+                    line = word
+                else:
+                    line = (line + " " + word) if line else word
+            lines.append(line)
+        return lines
+
+    # ------------------------------------------------------------ values
+    def label(self, key, value):
+        for v, text in self.choices.get(key, []):
+            if v == value:
+                return " ".join(text.split("  ")[0].split())
+        return value
+
+    def value(self, key):
+        c = self.cfg
+        if key == "!network":
+            return "Connected" if self.net else "Not connected"
+        if key == "!user":
+            return "%s%s" % (c["user"], "  (administrator)" if c["user_admin"] == "yes" else "") if c["user"] else "Not set"
+        if key == "root_password":
+            return "Set" if c["root_password"] else "Locked"
+        if key == "disk":
+            return self.label("disk", c["disk"]) if c["disk"] else "Not chosen"
+        if key.startswith("!"):
+            return ""
+        return self.label(key, c[key])
+
+    def problems(self):
+        c, out = self.cfg, []
+        if not self.net:
+            out.append("No internet connection.")
+        if not c["disk"]:
+            out.append("No disk chosen.")
+        if not c["user"]:
+            out.append("No user account.")
+        elif not c["user_password"]:
+            out.append("The user account has no password.")
+        if not c["root_password"] and c["user_admin"] != "yes":
+            out.append("Root is locked and the user is not an administrator: nobody could administer the system.")
+        return out
+
+    def info(self, key):
+        title = dict(m for m in MENU if m)[key]
+        if key == "!install":
+            lines = ["%-21s %s" % (lab + ":", self.value(k)) for k, lab in (m for m in MENU if m)
+                     if k not in ("!install", "!quit")]
+            bad = self.problems()
+            return "\n".join(lines) + ("\n\nBefore installing:\n" + "\n".join("- " + b for b in bad) if bad else "\n\nReady.")
+        if key == "!quit":
+            return HELP[key]
+        return "%s: %s\n\n%s" % (title, self.value(key), HELP.get(key, ""))
+
+    # ------------------------------------------------------------ screens
+    def main(self):
+        selectable = [i for i, m in enumerate(self.rows) if m]
+        while True:
+            h, w = self.frame("↑↓ move   Enter select   / search   Esc back")
+            self.put(3, 4, "Set up your Serial Linux installation", curses.color_pair(P_BOX))
+            self.put(4, 4, "Configure each entry, then choose Install.")
+            left = 28
+            body = h - 9
+            cur = selectable[self.pos]
+            if cur < self.top:
+                self.top = cur
+            if cur >= self.top + body:
+                self.top = cur - body + 1
+            for n, m in enumerate(self.rows[self.top:self.top + body]):
+                i = self.top + n
+                if not m:
+                    continue
+                if i == cur:
+                    self.put(6 + n, 3, ("> " + m[1]).ljust(left - 3), curses.color_pair(P_SELECT) | curses.A_BOLD)
+                else:
+                    self.put(6 + n, 5, m[1])
+            if self.top + body < len(self.rows):
+                self.put(6 + body, left - 4, "▼")
+            if self.top > 0:
+                self.put(5, left - 4, "▲")
+            self.box(5, left + 1, h - 8, w - left - 4, "Info")
+            for n, line in enumerate(self.wrap(self.info(self.rows[cur][0]), w - left - 9)[:h - 11]):
+                self.put(6 + n, left + 3, line)
+            self.scr.refresh()
+            k = self.scr.getch()
+            if k in (curses.KEY_UP, ord("k")):
+                self.pos = (self.pos - 1) % len(selectable)
+            elif k in (curses.KEY_DOWN, ord("j")):
+                self.pos = (self.pos + 1) % len(selectable)
+            elif k in (curses.KEY_HOME, curses.KEY_PPAGE):
+                self.pos = 0
+            elif k in (curses.KEY_END, curses.KEY_NPAGE):
+                self.pos = len(selectable) - 1
+            elif k == ord("/"):
+                labels = [(str(n), self.rows[i][1]) for n, i in enumerate(selectable)]
+                got = self.pick("Go to", labels, None, search=True, typing=True)
+                if got is not None:
+                    self.pos = int(got)
+            elif k in (10, 13, curses.KEY_ENTER, curses.KEY_RIGHT):
+                if self.enter(self.rows[cur][0]):
+                    return
+            elif k in (27, ord("q")):
+                if self.confirm("Quit the installer?", "Nothing has been changed on this computer."):
+                    self.cfg = None
+                    return
+
+    def enter(self, key):
+        c = self.cfg
+        if key == "!quit":
+            if self.confirm("Quit the installer?", "Nothing has been changed on this computer."):
+                self.cfg = None
+                return True
+        elif key == "!install":
+            bad = self.problems()
+            if bad:
+                self.message("Not ready yet", "\n".join("- " + b for b in bad))
+            elif self.confirm("Install Serial Linux?", "Everything on %s will be erased.\nThis cannot be undone." % c["disk"]
+                              if c["partitioning"] == "auto" else "The filesystems you mounted will be used as they are."):
+                return True
+        elif key == "!network":
+            self.network()
+        elif key == "!user":
+            self.user()
+        elif key == "hostname":
+            v = self.ask("Hostname", "Letters, digits and hyphens.", c["hostname"])
+            if v is not None:
+                if v and len(v) < 64 and all(ch.isalnum() or ch == "-" for ch in v) and v[0] != "-":
+                    c["hostname"] = v.lower()
+                else:
+                    self.message("Hostname", "That is not a valid hostname.")
+        elif key == "root_password":
+            v = self.password("Root password", "Leave empty to lock the root account.")
+            if v is not None:
+                c["root_password"] = v
+        elif key == "disk":
+            self.choices["disk"] = disks()
+            if not self.choices["disk"]:
+                self.message("Disk", "No disk was found.")
+            else:
+                v = self.pick("Disk", self.choices["disk"], c["disk"])
+                if v is not None:
+                    c["disk"] = v
+        else:
+            v = self.pick(dict(m for m in MENU if m)[key], self.choices[key], c[key], search=len(self.choices[key]) > 12)
+            if v is not None:
+                c[key] = v
+        return False
+
+    def pick(self, title, items, current, search=False, typing=False):
+        """A list to choose from. Returns the value, or None on Esc."""
+        query = ""
+        pos = next((i for i, it in enumerate(items) if it[0] == current), 0)
+        top = 0
+        while True:
+            shown = [it for it in items if query.lower() in it[1].lower()]
+            pos = max(0, min(pos, len(shown) - 1))
+            h, w = self.frame("↑↓ move   Enter select   / search   Esc back")
+            self.box(3, 3, h - 6, w - 6, title)
+            body = h - 9
+            if search or query or typing:
+                self.put(4, 6, "Search: " + query + ("_" if typing else ""), curses.color_pair(P_ACCENT))
+            if pos < top:
+                top = pos
+            if pos >= top + body:
+                top = pos - body + 1
+            for n, it in enumerate(shown[top:top + body]):
+                mark = "*" if it[0] == current else " "
+                text = ("%s %s" % (mark, it[1])).ljust(w - 12)
+                if top + n == pos:
+                    self.put(5 + n, 5, "> " + text, curses.color_pair(P_SELECT) | curses.A_BOLD)
+                else:
+                    self.put(5 + n, 7, text)
+            if not shown:
+                self.put(5, 7, "Nothing matches.", curses.color_pair(P_DIM))
+            self.scr.refresh()
+            k = self.scr.get_wch()
+            if typing:
+                if k in ("\n", "\r", curses.KEY_ENTER) and shown:
+                    return shown[pos][0]
+                if k in ("\n", "\r", curses.KEY_ENTER, curses.KEY_DOWN):
+                    typing = False
+                elif k == "\x1b":
+                    typing, query = False, ""
+                elif k in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                    query = query[:-1]
+                elif isinstance(k, str) and k.isprintable():
+                    query, pos, top = query + k, 0, 0
+                continue
+            if k in (curses.KEY_UP, "k"):
+                pos -= 1
+            elif k in (curses.KEY_DOWN, "j"):
+                pos += 1
+            elif k == curses.KEY_PPAGE:
+                pos -= body
+            elif k == curses.KEY_NPAGE:
+                pos += body
+            elif k == curses.KEY_HOME:
+                pos = 0
+            elif k == curses.KEY_END:
+                pos = len(shown) - 1
+            elif k == "/":
+                typing = True
+            elif k in ("\n", "\r", curses.KEY_ENTER) and shown:
+                return shown[pos][0]
+            elif k in ("\x1b", curses.KEY_LEFT):
+                return None
+
+    def ask(self, title, text, value="", secret=False):
+        """One line of text. Returns it, or None on Esc."""
+        curses.curs_set(1)
+        try:
+            while True:
+                h, w = self.frame("Enter accept   Esc back")
+                self.box(3, 3, h - 6, w - 6, title)
+                for n, line in enumerate(self.wrap(text, w - 14)):
+                    self.put(5 + n, 6, line)
+                y = 7 + len(self.wrap(text, w - 14))
+                shown = "*" * len(value) if secret else value
+                self.put(y, 6, "> " + shown.ljust(w - 16), curses.color_pair(P_ACCENT))
+                self.scr.move(y, min(8 + len(shown), w - 4))
+                self.scr.refresh()
+                k = self.scr.get_wch()
+                if k in ("\n", "\r", curses.KEY_ENTER):
+                    return value
+                if k == "\x1b":
+                    return None
+                if k in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                    value = value[:-1]
+                elif isinstance(k, str) and k.isprintable():
+                    value += k
+        finally:
+            curses.curs_set(0)
+
+    def password(self, title, text):
+        a = self.ask(title, text, "", secret=True)
+        if a is None or a == "":
+            return a
+        b = self.ask(title, "Type it once more.", "", secret=True)
+        if b is None:
+            return None
+        if a != b:
+            self.message(title, "The two passwords are not the same. Nothing was changed.")
+            return None
+        return a
+
+    def message(self, title, text):
+        h, w = self.frame("Enter continue")
+        self.box(3, 3, h - 6, w - 6, title)
+        for n, line in enumerate(self.wrap(text, w - 14)[:h - 10]):
+            self.put(5 + n, 6, line)
+        self.scr.refresh()
+        while self.scr.getch() not in (10, 13, 27, curses.KEY_ENTER):
+            pass
+
+    def confirm(self, title, text):
+        return self.pick(title + "  " + text.replace("\n", "  "), [("no", "No"), ("yes", "Yes")], None) == "yes"
+
+    def user(self):
+        c = self.cfg
+        name = self.ask("User account", "Login name: lowercase letters, digits, - and _.", c["user"])
+        if name is None:
+            return
+        ok = name and name[0].isalpha() and len(name) <= 32 and all(
+            (ch.isascii() and (ch.islower() or ch.isdigit())) or ch in "-_" for ch in name)
+        if not ok or name == "root":
+            return self.message("User account", "That is not a usable login name.")
+        pw = self.password("User account", "Password for %s." % name)
+        if not pw:
+            if pw == "":
+                self.message("User account", "A password is required.")
+            return
+        admin = self.pick("May %s administer the system (sudo)?" % name, [("yes", "Yes"), ("no", "No")], c["user_admin"])
+        if admin is None:
+            return
+        c.update(user=name, user_password=pw, user_admin=admin)
+
+    def network(self):
+        self.net = online()
+        if self.net:
+            return self.message("Internet connection", "Connected.")
+        if shutil.which("nmtui"):
+            if self.confirm("Not connected.", "Open the network settings?"):
+                curses.endwin()
+                subprocess.call(["nmtui"])
+                self.scr.refresh()
+                self.net = online()
+        else:
+            self.message("Internet connection", "Not connected. Plug in a cable, or leave the installer and set up the network first.")
+
+
+def run(scr, args):
+    app = Installer(scr, args)
+    app.main()
+    return app.cfg
+
+
+def main():
+    args = sys.argv[1:]
+    if "-h" in args or "--help" in args:
+        print(__doc__.strip())
+        return 0
+    dry = "--dry-run" in args
+    path = args[args.index("--config") + 1] if "--config" in args else "/tmp/serial-install.json"
+    os.environ.setdefault("ESCDELAY", "25")
+    cfg = curses.wrapper(run, args)
+    if cfg is None:
+        print("Nothing was changed.")
+        return 1
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)   # it holds passwords
+    with os.fdopen(fd, "w") as f:
+        json.dump(cfg, f, indent=2)
+        f.write("\n")
+    if dry:
+        print("Answers written to %s (dry run, nothing installed)." % path)
+        return 0
+    backend = shutil.which("serial-install-backend") or os.path.join(HERE, "serial-install-backend")
+    if not os.access(backend, os.X_OK):
+        print("Answers written to %s.\nThis build has no serial-install-backend, so nothing was installed." % path)
+        return 2
+    return subprocess.call([backend, path])
+
+
+if __name__ == "__main__":
+    sys.exit(main())

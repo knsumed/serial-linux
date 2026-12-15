@@ -175,6 +175,9 @@ if [ "$adopt" = 1 ]; then
         u=${target##*/}
         case $target in /dev/null) continue ;; esac
         case $u in *.service) ;; *) continue ;; esac
+        # dbus-org.example.service names a service that D-Bus starts on
+        # demand; it is not meant to run from boot.
+        case ${l##*/} in dbus-*) continue ;; esac
         [ "$u" = "${l##*/}" ] && continue
         adopt_one "${u%.service}"
     done

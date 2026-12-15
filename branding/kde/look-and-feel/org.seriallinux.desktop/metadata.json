@@ -1,0 +1,16 @@
+{
+    "KPackageStructure": "Plasma/LookAndFeel",
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Serial Linux"
+            }
+        ],
+        "Category": "",
+        "Description": "Serial Linux: brown colours and the default wallpaper",
+        "Id": "org.seriallinux.desktop",
+        "License": "GPL-3.0-or-later",
+        "Name": "Serial Linux",
+        "Website": "https://github.com/knsumed/serial-linux"
+    }
+}

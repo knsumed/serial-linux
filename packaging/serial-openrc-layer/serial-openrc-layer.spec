@@ -1,5 +1,5 @@
 Name:           serial-openrc-layer
-Version:        0.4.0
+Version:        0.4.1
 Release:        1%{?dist}
 Summary:        Makes a Fedora system boot and manage services with OpenRC
 
@@ -125,6 +125,9 @@ fi
 %{_sysconfdir}/init.d/tmpfiles-setup
 
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.4.1-1
+- Do not start D-Bus activated services (dbus-*.service aliases) at boot
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.4.0-1
 - Per-user OpenRC services started at login (pam_openrc), with PipeWire,
   WirePlumber and pipewire-pulse enabled for new accounts

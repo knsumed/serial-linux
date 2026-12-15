@@ -1,5 +1,5 @@
 Name:           serial-branding
-Version:        0.2.0
+Version:        0.3.0
 Release:        1%{?dist}
 Summary:        Serial Linux colours, logos and login banner
 
@@ -32,6 +32,16 @@ Requires:       %{name} = %{version}-%{release}
 The Serial Linux theme for the GRUB boot menu. Select it with
 GRUB_THEME=%{_datadir}/grub/themes/serial/theme.txt in /etc/default/grub.
 
+%package kde
+Summary:        Serial Linux colours and wallpaper for KDE Plasma
+Requires:       %{name} = %{version}-%{release}
+Requires:       plasma-workspace
+
+%description kde
+Makes the Serial Linux look the default in KDE Plasma: a brown colour
+scheme, the default wallpaper, and a global theme that selects both. Users
+can still pick anything else in System Settings.
+
 %prep
 %autosetup
 
@@ -55,6 +65,20 @@ install -d %{buildroot}%{_datadir}/grub/themes/serial
 install -m 644 grub/serial/theme.txt %{buildroot}%{_datadir}/grub/themes/serial/
 # GRUB cannot follow symlinks into another directory at boot: real copy.
 install -m 644 artwork/grub.png %{buildroot}%{_datadir}/grub/themes/serial/background.png
+
+install -d %{buildroot}%{_datadir}/color-schemes %{buildroot}%{_sysconfdir}/xdg \
+    %{buildroot}%{_datadir}/plasma/look-and-feel/org.seriallinux.desktop/contents \
+    %{buildroot}%{_datadir}/wallpapers/SerialLinux/contents/images
+install -m 644 kde/SerialLinux.colors %{buildroot}%{_datadir}/color-schemes/
+install -m 644 kde/look-and-feel/org.seriallinux.desktop/metadata.json \
+    %{buildroot}%{_datadir}/plasma/look-and-feel/org.seriallinux.desktop/
+install -m 644 kde/look-and-feel/org.seriallinux.desktop/contents/defaults \
+    %{buildroot}%{_datadir}/plasma/look-and-feel/org.seriallinux.desktop/contents/
+install -m 644 kde/wallpaper/metadata.json %{buildroot}%{_datadir}/wallpapers/SerialLinux/
+ln -s ../../../../backgrounds/serial-linux/wallpaper.png \
+    %{buildroot}%{_datadir}/wallpapers/SerialLinux/contents/images/1920x1080.png
+# /etc/xdg comes before Fedora's kde-settings profile in XDG_CONFIG_DIRS.
+install -m 644 kde/kdeglobals %{buildroot}%{_sysconfdir}/xdg/kdeglobals
 
 %post
 if [ "$1" -eq 1 ]; then
@@ -86,7 +110,16 @@ fi
 %files grub
 %{_datadir}/grub/themes/serial
 
+%files kde
+%{_datadir}/color-schemes/SerialLinux.colors
+%{_datadir}/plasma/look-and-feel/org.seriallinux.desktop
+%{_datadir}/wallpapers/SerialLinux
+%config(noreplace) %{_sysconfdir}/xdg/kdeglobals
+
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.3.0-1
+- KDE Plasma colour scheme, wallpaper and global theme
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.2.0-1
 - Lain palette, wallpaper, SDDM theme and GRUB theme
 

@@ -240,7 +240,7 @@ def sound(vm, expect):
     # The VM has no controller, so nothing loads the module and the unit's
     # ConditionPathIsDirectory=/sys/class/bluetooth skips the daemon at boot.
     expect("bluetooth starts once the kernel module is there",
-           "modprobe bluetooth && rc-service bluetooth restart >/dev/null && sleep 5 && pgrep -x bluetoothd >/dev/null",
+           "echo lain | sudo -S -p '' sh -c 'modprobe bluetooth && rc-service bluetooth restart' >/dev/null && sleep 5 && pgrep -x bluetoothd >/dev/null",
            timeout=90)
     expect("BlueZ is on the system bus",
            "dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus "

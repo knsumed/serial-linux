@@ -1,0 +1,8 @@
+[General]
+ColorScheme=SerialLinux
+
+[Icons]
+Theme=breeze-dark
+
+[KDE]
+LookAndFeelPackage=org.seriallinux.desktop

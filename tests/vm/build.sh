@@ -5,6 +5,7 @@
 #   tests/vm/build.sh [EXTRA_PACKAGE ...]
 #
 # DOCKER_BUILD_ARGS passes extra flags to docker build (proxy, base image).
+# DISK_SIZE sets the size of the disk image (default 8G).
 # DNF_OPTS passes extra options to the dnf that installs our packages.
 
 set -eu
@@ -31,7 +32,7 @@ docker export "$id" | docker run --rm -i -v "$PWD/$out:/out" "$img" sh -ec '
     mv boot/initramfs-test.img /out/initramfs.img
     chmod 644 /out/initramfs.img
     rm -f /out/disk.img
-    mke2fs -q -t ext4 -L serial-root -d /tmp/root /out/disk.img 8G
+    mke2fs -q -t ext4 -L serial-root -d /tmp/root /out/disk.img '"${DISK_SIZE:-8G}"'
 '
 docker rm "$id" >/dev/null
 ls -lh "$out"

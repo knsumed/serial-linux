@@ -76,6 +76,22 @@ Drop-ins in `NAME.service.d/` are honoured, and the layer ships its own in
 Units listed in `/usr/lib/serial-openrc/unit2rc.skip` are never translated.
 Add local patterns to `/etc/serial-openrc/unit2rc.skip`.
 
+## Native services
+
+For the daemons a desktop depends on, the layer carries OpenRC scripts
+written by hand, under `/usr/lib/serial-openrc/native`: NetworkManager,
+sddm, bluetooth, cups, avahi-daemon, rtkit-daemon, udisks2,
+accounts-daemon, firewalld, polkit, smartd, sshd, chronyd, upower. When the
+package that owns `NAME.service` is installed, `serial-rc-sync` installs the
+native script as `/etc/init.d/NAME` instead of translating the unit. Each
+runs under `supervise-daemon`, so it is restarted if it dies. Together with
+the scripts OpenRC ships and the ones for udev, D-Bus and elogind, an
+installed i3 system runs 43 native scripts out of 47 services; the rest are
+one-shot jobs translated from their units.
+
+`tests/vm/run.py` asks `rc-service NAME status` for every enabled service
+and fails if one is not started.
+
 ## Known limits
 
 - **Sandboxing is lost.** `ProtectSystem=`, `PrivateTmp=`,

@@ -26,7 +26,7 @@ KDE Plasma, the main desktop, with the Serial Linux colours and wallpaper
 | `packaging/serial-branding/` | RPMs of the theme: console, fastfetch, SDDM, GRUB, wallpaper |
 | `layer/` | the layer itself: tools, native services, quirks, dracut module |
 | `branding/` | palette, logos, artwork, SDDM and GRUB themes |
-| `installer/` | the installer's menu (`serial-install`); it does not install yet |
+| `installer/` | the installer: the menu (`serial-install`) and the part that writes to the disk (`serial-install-backend`) |
 | `desktops/` | the desktops and window managers the installer offers |
 | `website/` | the website: three static pages |
 | `tests/` | translator tests, container boot test, VM boot test, GRUB menu test |
@@ -59,6 +59,8 @@ libxcrypt-devel createrepo_c`:
     tests/vm/build.sh elogind sddm sddm-x11 xorg-x11-server-Xorg i3 xterm feh serial-branding-sddm
     tests/vm/run.py --graphical # boots that image in QEMU: console login, SDDM, i3
     tests/installer/run.sh      # drives the installer menu through a dry run (needs tmux)
+    tests/install/build.sh i3   # installs onto a disk image with the installer backend (needs docker)
+    tests/vm/run.py --graphical --disk out/install/disk.img   # boots that disk through GRUB
     tests/grub/build.sh && tests/grub/shot.py grub.png   # GRUB menu with the theme
 
 ## License

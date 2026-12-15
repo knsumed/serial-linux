@@ -190,6 +190,8 @@ def install_packages(cfg, firmware):
 
 def configure(cfg, de, repo_url, fstab):
     say("Configuring the system")
+    # dnf ran the package scriptlets without /proc, where this one cannot write
+    run("systemd-hwdb", "update", chroot=True, check=False, quiet=True)
     write("/etc/fstab", fstab)
     write("/etc/hostname", cfg["hostname"] + "\n")
     write("/etc/hosts", "127.0.0.1 localhost %s\n::1 localhost %s\n" % (cfg["hostname"], cfg["hostname"]))

@@ -243,7 +243,8 @@ def configure(cfg, de, repo_url, fstab):
 def bootloader(cfg, firmware, uuid):
     say("Boot loader (%s)" % firmware)
     args = "console=tty0 console=%s,115200" % cfg["console"] if cfg.get("console") else "quiet"
-    write("/etc/kernel/cmdline", "root=UUID=%s rootflags=subvol=@ rw %s\n" % (uuid, args))
+    cmdline = "root=UUID=%s rootflags=subvol=@ rw %s" % (uuid, args)
+    write("/etc/kernel/cmdline", cmdline + "\n")
     write("/etc/default/grub",
           'GRUB_TIMEOUT=5\nGRUB_DISTRIBUTOR="Serial Linux"\nGRUB_DEFAULT=saved\nGRUB_DISABLE_SUBMENU=true\n'
           'GRUB_TERMINAL_OUTPUT="gfxterm"\nGRUB_GFXMODE=auto\nGRUB_THEME="/usr/share/grub/themes/serial/theme.txt"\n'
@@ -266,10 +267,10 @@ def bootloader(cfg, firmware, uuid):
     else:
         run("grub2-install", "--target=i386-pc", cfg["disk"], chroot=True)
     run("grub2-mkconfig", "-o", "/boot/grub2/grub.cfg", chroot=True)
-    # The boot entries were written while the disk had its installation-time
-    # name (and before our command line existed): point them at the UUID.
+    # grub2-mkconfig takes the root device from the running system, where
+    # the disk has its installation-time name: point the entries at the UUID.
     entries = TARGET + "/boot/loader/entries"
-    cmdline = open(TARGET + "/etc/kernel/cmdline").read().strip()
+    write("/etc/kernel/cmdline", cmdline + "\n")     # grub2-mkconfig rewrites this file as well
     found = 0
     for name in sorted(os.listdir(entries)) if os.path.isdir(entries) else []:
         path = os.path.join(entries, name)

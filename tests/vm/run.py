@@ -242,10 +242,6 @@ for s in $(rc-update show boot default sysinit | awk '{print $1}' | sort -u); do
     sed -n 2p "$f" | grep -q 'serial-unit2rc:generated' || native=$((native+1))
     st=$(rc-service "$s" status 2>&1)
     case $st in *started*) ;; *) bad="$bad $s(${st##*: })"; continue ;; esac
-    if grep -q '^supervisor=supervise-daemon' "$f"; then
-        p=$(sed -n 's/^pidfile=//p' "$f" | tr -d "'\"" | head -1)
-        [ -n "$p" ] && [ -d "/proc/$(cat "$p" 2>/dev/null || echo x)" ] || bad="$bad $s(supervisor-gone)"
-    fi
 done
 echo "$n services, $native native OpenRC scripts, $((n-native)) translated from units"
 [ -z "$bad" ] || { echo "NOT RUNNING:$bad"; exit 1; }
@@ -253,7 +249,7 @@ echo "$n services, $native native OpenRC scripts, $((n-native)) translated from 
 
 
 def services(vm, expect):
-    """Every enabled service, one by one: started, and its supervisor alive."""
+    """Every enabled service, one by one (rc-service status also notices a dead supervised daemon)."""
     import base64
     vm.run("echo %s | base64 -d > /tmp/services.sh" % base64.b64encode(SERVICES_CHECK.encode()).decode(), 30)
     rc, out = vm.run("echo lain | sudo -S -p '' sh /tmp/services.sh", 300)

@@ -27,7 +27,7 @@ BASE = """kernel kernel-modules dracut grub2-tools grub2-tools-extra btrfs-progs
     dnf5 rpm glibc-all-langpacks tzdata vim-minimal fastfetch which tar
     NetworkManager NetworkManager-wifi wpa_supplicant linux-firmware
     serial-openrc-layer serial-branding serial-branding-grub elogind
-    pipewire wireplumber pipewire-pulseaudio pipewire-utils bluez""".split()
+    pipewire wireplumber pipewire-pulseaudio pipewire-utils pulseaudio-utils alsa-utils bluez""".split()
 BIOS = ["grub2-pc", "grub2-pc-modules"]
 EFI = ["grub2-efi-x64", "grub2-efi-x64-modules", "shim-x64", "efibootmgr"]
 DEVTOOLS = ["git", "gcc", "gcc-c++", "make", "gdb", "pkgconf-pkg-config", "patch"]
@@ -206,6 +206,10 @@ def configure(cfg, de, repo_url, fstab):
     if repo_url.startswith(("http://", "https://")):
         write("/etc/yum.repos.d/serial-linux.repo",
               "[serial]\nname=Serial Linux\nbaseurl=%s\nenabled=1\ngpgcheck=0\n" % repo_url)
+
+    # The package's scriptlet cannot do this while the tree is being built:
+    # the login stack has to start each user's OpenRC services (sound).
+    run("serial-openrc-pam", "apply", chroot=True)
 
     say("Accounts")
     if cfg["root_password"]:

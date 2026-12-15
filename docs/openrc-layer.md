@@ -113,6 +113,12 @@ On x86_64 only, with Fedora 45:
   into an i3 session registered with elogind, poweroff.
 - `tests/grub`: the GRUB theme, as a bootable menu in QEMU.
 
+The login screen is drawn in software in the test image
+(`QT_QUICK_BACKEND=software`). With Qt's OpenGL path on the emulated machine
+(no GPU, llvmpipe under QEMU's emulation) the greeter crashed with SIGSEGV in
+four automated runs, and worked in three manual ones. Whether that happens
+on real hardware is not known.
+
 Not tested: installation to a disk with GRUB actually booting the system,
 real hardware, Wayland sessions (sway, Hyprland), any full desktop,
 suspend, and aarch64.

@@ -182,9 +182,14 @@ def install_packages(cfg, firmware):
     url = repo if "://" in repo else "file://" + os.path.abspath(repo)
     releasever = str(cfg.get("releasever") or out("rpm", "-E", "%fedora"))
     say("Installing %d package names with dnf (this is the long part)" % len(pkgs))
-    run("dnf", "-y", "--installroot=" + TARGET, "--use-host-config", "--releasever=" + releasever,
-        "--repofrompath=serial-install," + url, "--setopt=serial-install.gpgcheck=0", *cfg.get("dnf_opts", []),
-        "install", *pkgs)
+    dnf = ["dnf", "-y", "--installroot=" + TARGET, "--use-host-config", "--releasever=" + releasever,
+           "--repofrompath=serial-install," + url, "--setopt=serial-install.gpgcheck=0", *cfg.get("dnf_opts", [])]
+    if run(*dnf, "install", *pkgs, check=False) != 0:
+        # Cisco's OpenH264 repository is a third party and only brings an
+        # optional codec; when it is down it must not cost the whole install.
+        # What was already downloaded is kept, so this is quick.
+        say("dnf failed; trying once more without the OpenH264 repository")
+        run(*dnf, "--disablerepo=fedora-cisco-openh264", "install", *pkgs)
     return de, url
 
 

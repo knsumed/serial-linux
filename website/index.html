@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Serial Linux — Fedora with OpenRC</title>
   <meta name="description" content="Serial Linux is Fedora with OpenRC instead of systemd.">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <div class="window">
@@ -30,9 +30,15 @@
       layer makes Fedora's packages work with it without being rebuilt.</p>
 
     <div class="download">
-      <a class="button" aria-disabled="true" role="link">Download the ISO</a>
-      <span class="muted">A first alpha image, for virtual machines only, is built and about to be published. Version 1.0 “Present Day” is in development.</span>
+      <a class="button" href="https://github.com/knsumed/serial-linux/releases/download/v0.1-alpha/serial-linux-0.1-alpha-x86_64.iso">Download the ISO</a>
+      <span class="muted">0.1 alpha, x86_64, about 700 MB ·
+        <a href="https://github.com/knsumed/serial-linux/releases/download/v0.1-alpha/serial-linux-0.1-alpha-x86_64.iso.sha256">SHA-256</a> ·
+        <a href="https://github.com/knsumed/serial-linux/releases/tag/v0.1-alpha">release notes</a></span>
     </div>
+    <p class="muted"><strong>For virtual machines only.</strong> This first image has never been run on a real
+      computer, and the installer erases the whole disk you select. It boots on BIOS or UEFI with Secure Boot
+      off, and needs a network connection: packages are downloaded during the installation.
+      Version 1.0 “Present Day” is in development.</p>
 
     <h2>What you get</h2>
     <ul>

@@ -1,0 +1,46 @@
+# Serial Linux boot menu. Colours from branding/palette.md; the menu sits on
+# the empty left side of the picture.
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-image-h-align: "right"
+desktop-color: "#d6d6ca"
+terminal-font: "Unifont Regular 16"
+terminal-left: "6%"
+terminal-top: "10%"
+terminal-width: "88%"
+terminal-height: "80%"
+terminal-border: "0"
+
++ label {
+    left = 7%
+    top = 22%
+    width = 40%
+    text = "Serial Linux"
+    font = "Unifont Regular 16"
+    color = "#291b1b"
+}
+
++ boot_menu {
+    left = 7%
+    top = 30%
+    width = 40%
+    height = 40%
+    item_font = "Unifont Regular 16"
+    item_color = "#55483f"
+    selected_item_color = "#601e29"
+    item_height = 26
+    item_padding = 0
+    item_spacing = 8
+    scrollbar = false
+}
+
++ label {
+    id = "__timeout__"
+    left = 7%
+    top = 74%
+    width = 40%
+    text = "Booting in %d s"
+    font = "Unifont Regular 16"
+    color = "#796760"
+}

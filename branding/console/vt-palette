@@ -1,0 +1,25 @@
+#!/usr/bin/openrc-run
+# Paints the virtual consoles in the Serial Linux palette (branding/palette.md).
+# The Linux console takes "ESC ] P n rrggbb" to redefine colour n. This is
+# written to the VTs only: on a serial line the same bytes would be garbage.
+
+description="Serial Linux colours for the virtual consoles"
+
+palette="0291b1b 1601e29 27fa89e 3b89b8f 45c6169 5848291 68b9da4 7ddd2cd 8796760 9a8404f ab9d5ce bead7c9 cb8b9c0 dc5bace ecfe3dd ff3ebe6"
+
+depend() {
+	need localmount
+	before agetty getty
+	keyword -docker -podman -lxc -systemd-nspawn -prefix -vserver
+}
+
+start() {
+	ebegin "Painting the consoles"
+	for tty in /dev/tty1 /dev/tty2 /dev/tty3 /dev/tty4 /dev/tty5 /dev/tty6; do
+		[ -c "$tty" ] || continue
+		for c in $palette; do printf '\033]P%s' "$c"; done > "$tty"
+		# repaint with the new background
+		printf '\033[2J\033[H' > "$tty"
+	done
+	eend 0
+}

@@ -23,7 +23,7 @@ def no(msg):
 
 
 class VM:
-    def __init__(self, mem="3072"):
+    def __init__(self, mem=os.environ.get("VM_MEM", "3072")):
         self.dir = tempfile.mkdtemp(prefix="serial-vm-")
         self.ser_path = os.path.join(self.dir, "serial")
         self.qmp_path = os.path.join(self.dir, "qmp")
@@ -261,7 +261,10 @@ def graphical(vm, expect, shot):
            % base64.b64encode(listener.encode()).decode(), 60)
     expect("elogind is running", "rc-service elogind status >/dev/null")
     expect("display manager is running", "rc-service sddm status >/dev/null")
-    expect("an X server is up", "for i in $(seq 150); do pgrep -x Xorg >/dev/null && break; sleep 2; done; pgrep -x Xorg >/dev/null", timeout=400)
+    # sddm draws its greeter on Xorg, or on a Wayland compositor (kwin) when
+    # the image carries sddm-wayland-plasma.
+    disp = "pgrep -x Xorg >/dev/null || pgrep -x kwin_wayland >/dev/null"
+    expect("a display server is up", "for i in $(seq 150); do { %s; } && break; sleep 2; done; %s" % (disp, disp), timeout=400)
     expect("the greeter is up", "for i in $(seq 150); do pgrep -f sddm-greeter >/dev/null && break; sleep 2; done; pgrep -f sddm-greeter >/dev/null", timeout=400)
     if vm.wait_picture(600):
         ok("the login screen is drawn")
@@ -273,10 +276,14 @@ def graphical(vm, expect, shot):
     vm.type("lain\n")
     time.sleep(2)
     vm.type("lain\n")
-    expect("logging in starts the i3 session", "for i in $(seq 150); do pgrep -u lain i3bar >/dev/null && break; sleep 2; done; pgrep -u lain i3bar >/dev/null", timeout=400)
+    rc, _ = vm.run("command -v plasmashell >/dev/null", 30)
+    name, proc, tries = ("KDE Plasma", "plasmashell", 450) if rc == 0 else ("i3", "i3bar", 150)
+    expect("logging in starts the %s session" % name,
+           "for i in $(seq %d); do pgrep -u lain %s >/dev/null && break; sleep 2; done; pgrep -u lain %s >/dev/null" % (tries, proc, proc),
+           timeout=tries * 2 + 100)
     expect("elogind knows the graphical session", loginctl + " list-sessions --no-legend | grep -q 'lain.*seat0'")
     expect("the session has a runtime directory", "test -d /run/user/$(id -u)")
-    time.sleep(45)
+    time.sleep(240 if rc == 0 else 45)
     shot("vm-session.png")
     sound(vm, expect)
     if fails:

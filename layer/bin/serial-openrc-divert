@@ -13,6 +13,10 @@ shim=/usr/libexec/serial-openrc/systemctl
 keep=/usr/lib/serial-openrc/real
 bin=/usr/bin
 pamdirs="/usr/lib64/security /usr/lib/security"
+# Tools that only talk to systemd as PID 1 and can do nothing here. They are
+# kept in $keep/bin, out of PATH. The rest of systemd-* stays: tmpfiles,
+# sysusers, hwdb and friends work without systemd and packages call them.
+hidden="systemd-analyze systemd-cgls systemd-cgtop systemd-run systemd-mount systemd-umount"
 
 is_ours() { [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ]; }
 
@@ -32,6 +36,10 @@ apply)
         if [ -L "$bin/init" ]; then readlink "$bin/init" > "$keep/init.target"; fi
         ln -sfn openrc-init "$bin/init"
     fi
+    mkdir -p "$keep/bin"
+    for n in $hidden; do
+        if [ -e "$bin/$n" ] || [ -L "$bin/$n" ]; then mv -f "$bin/$n" "$keep/bin/$n"; fi
+    done
     # Every PAM stack on Fedora names pam_systemd.so to register sessions.
     # With elogind installed, that name has to lead to pam_elogind.so.
     for d in $pamdirs; do
@@ -53,6 +61,9 @@ restore)
         if [ -s "$keep/init.target" ]; then ln -s "$(cat "$keep/init.target")" "$bin/init"; fi
     fi
     rm -f "$keep/init.target"
+    for n in $hidden; do
+        if [ -e "$keep/bin/$n" ] || [ -L "$keep/bin/$n" ]; then mv -f "$keep/bin/$n" "$bin/$n"; fi
+    done
     for d in $pamdirs; do
         if is_ours "$d/pam_systemd.so" pam_elogind.so; then
             rm -f "$d/pam_systemd.so"

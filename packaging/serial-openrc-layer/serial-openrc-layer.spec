@@ -1,5 +1,5 @@
 Name:           serial-openrc-layer
-Version:        0.5.1
+Version:        0.5.2
 Release:        1%{?dist}
 Summary:        Makes a Fedora system boot and manage services with OpenRC
 
@@ -43,6 +43,8 @@ install -d %{buildroot}%{_bindir} %{buildroot}%{_libexecdir}/serial-openrc \
     %{buildroot}%{_sysconfdir}/serial-openrc
 install -m 755 bin/serial-unit2rc bin/serial-rc-sync bin/serial-openrc-divert bin/serial-openrc-pam bin/lain %{buildroot}%{_bindir}/
 install -m 755 bin/systemctl %{buildroot}%{_libexecdir}/serial-openrc/systemctl
+# udevadm is the udev daemon when called under a name ending in "udevd"
+ln -s %{_bindir}/udevadm %{buildroot}%{_libexecdir}/serial-openrc/udevd
 install -m 755 init.d/* %{buildroot}%{_sysconfdir}/init.d/
 install -m 644 share/unit2rc.skip %{buildroot}%{_prefix}/lib/serial-openrc/
 install -d %{buildroot}%{_prefix}/lib/serial-openrc/native
@@ -128,6 +130,12 @@ fi
 %{_sysconfdir}/init.d/tmpfiles-setup
 
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.2-1
+- udev runs under the name "udevd", no systemd in the process list
+- Tools that need systemd as PID 1 (systemd-run, -analyze, -cgls, -cgtop,
+  -mount, -umount) are moved out of PATH
+- Scripts of units that join the skip list are removed; *-systemd-* is skipped
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.1-1
 - Do not wait for the network during boot (NetworkManager-wait-online)
 

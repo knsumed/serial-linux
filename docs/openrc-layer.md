@@ -175,3 +175,19 @@ Two bugs in OpenRC 0.64.3 showed up in testing and are patched in the RPM:
   be started only once.
 
 Neither has been reported upstream yet.
+
+## No systemd in sight
+
+On a running system PID 1 is `openrc-init` and no systemd daemon is started.
+What is left of systemd is libraries and tools that work without it.
+
+- udev is `udevadm` from systemd-udev. It is started through the link
+  `/usr/libexec/serial-openrc/udevd`, so the process is called `udevd`.
+- `serial-openrc-divert` moves the tools that can only talk to systemd as PID 1
+  (`systemd-run`, `systemd-analyze`, `systemd-cgls`, `systemd-cgtop`,
+  `systemd-mount`, `systemd-umount`) to `/usr/lib/serial-openrc/real/bin`.
+  `systemd-tmpfiles`, `systemd-sysusers`, `systemd-hwdb` and the like stay in
+  `/usr/bin`: they work here and package scriptlets call them.
+- Units named `*-systemd-*` are never turned into services, and the script of a
+  unit that joins the skip list is removed at the next `serial-rc-sync`.
+- `/run/systemd` exists because elogind keeps its seats and sessions there.

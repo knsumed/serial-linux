@@ -3,6 +3,7 @@
 
 # systemd's own machinery
 systemd-*.service
+*-systemd-*.service
 initrd-*.service
 dracut-*.service
 emergency.service

@@ -1,9 +1,11 @@
 #!/usr/bin/openrc-run
 # The udev daemon from the systemd-udev package, run without systemd.
+# udevadm is a multi-call binary: started under a name ending in "udevd" it is
+# the daemon, so it shows up as "udevd" in the process list.
 
 description="Device event manager"
 supervisor=supervise-daemon
-command=/usr/lib/systemd/systemd-udevd
+command=/usr/libexec/serial-openrc/udevd
 pidfile=/run/udev.supervisor.pid
 
 depend() {

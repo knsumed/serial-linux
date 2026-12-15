@@ -150,11 +150,11 @@ else
             sync_unit "${f##*/}"
         done
     done
-    # generated scripts whose unit has disappeared
+    # generated scripts whose unit has disappeared, or is now on the skip list
     for s in "$SERIAL_INITD"/*; do
         is_generated "$s" || continue
         n=${s##*/}
-        [ -n "$(unit_file "$n.service")" ] || drop "$n"
+        if [ -z "$(unit_file "$n.service")" ] || skipped "$n.service"; then drop "$n"; fi
     done
 fi
 

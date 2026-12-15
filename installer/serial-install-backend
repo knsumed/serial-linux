@@ -71,6 +71,8 @@ def write(path, text, mode=0o644):
 
 
 def desktop(ident):
+    if ident == "none":                      # console only: no login screen
+        return {"packages": [], "session": ""}
     for path in CATALOGUE:
         if os.path.exists(path):
             for line in open(path):
@@ -163,7 +165,8 @@ def pseudo(mount):
 def install_packages(cfg, firmware):
     de = desktop(cfg["desktop"])
     pkgs = BASE + (EFI if firmware == "efi" else BIOS) + GRAPHICS.get(cfg["graphics"], GRAPHICS["auto"])
-    pkgs += de["packages"] + ["sddm", "serial-branding-sddm"]
+    if de["packages"]:
+        pkgs += de["packages"] + ["sddm", "serial-branding-sddm"]
     if cfg["desktop"] == "kde":
         pkgs += ["serial-branding-kde"]
     if de["session"].startswith("xsessions/"):
@@ -180,7 +183,7 @@ def install_packages(cfg, firmware):
     releasever = str(cfg.get("releasever") or out("rpm", "-E", "%fedora"))
     say("Installing %d package names with dnf (this is the long part)" % len(pkgs))
     run("dnf", "-y", "--installroot=" + TARGET, "--use-host-config", "--releasever=" + releasever,
-        "--repofrompath=serial," + url, "--setopt=serial.gpgcheck=0", *cfg.get("dnf_opts", []),
+        "--repofrompath=serial-install," + url, "--setopt=serial-install.gpgcheck=0", *cfg.get("dnf_opts", []),
         "install", *pkgs)
     return de, url
 
@@ -224,7 +227,8 @@ def configure(cfg, de, repo_url, fstab):
     say("Services")
     run("serial-rc-sync", "--adopt", chroot=True, check=False)
     svc = lambda *a: run("rc-update", *a, chroot=True, check=False, quiet=True)
-    svc("add", "sddm", "default")
+    if cfg["desktop"] != "none":
+        svc("add", "sddm", "default")
     svc("add", "NetworkManager", "default")
     if os.path.exists(TARGET + "/etc/init.d/plasmalogin"):
         # Plasma Login Manager is built on systemd user units; sddm is ours.
@@ -323,6 +327,7 @@ def main():
         raise SystemExit("serial-install: no such disk: %r" % cfg.get("disk"))
     if not cfg.get("user") and not cfg.get("root_password"):
         raise SystemExit("serial-install: nobody could log in: set a user or a root password")
+    desktop(cfg.get("desktop"))              # refuse a bad answer before the disk is erased
     firmware = cfg.get("firmware") or ("efi" if os.path.isdir("/sys/firmware/efi") else "bios")
 
     uuid, fstab = prepare_disk(cfg, firmware)

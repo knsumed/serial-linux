@@ -549,6 +549,9 @@ def main():
     if not os.access(backend, os.X_OK):
         print("Answers written to %s.\nThis build has no serial-install-backend, so nothing was installed." % path)
         return 2
+    if os.environ.get("TERM") == "linux":
+        sys.stdout.write("\033[2J\033[H")     # the console keeps the last curses screen otherwise
+        sys.stdout.flush()
     return subprocess.call([backend, path])
 
 

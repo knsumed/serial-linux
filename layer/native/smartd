@@ -1,0 +1,23 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's smartd. Installed as /etc/init.d/smartd by
+# serial-rc-sync when the package is present; it replaces the translation of
+# smartd.service. To take it over, delete the second line and edit freely.
+
+description="Disk health monitoring"
+supervisor=supervise-daemon
+# Fedora keeps the options here
+if [ -r /etc/sysconfig/smartmontools ]; then . /etc/sysconfig/smartmontools; fi
+command=/usr/bin/smartd
+command_args="-n $smartd_opts"
+pidfile=/run/smartd.supervisor.pid
+output_log=/var/log/rc/smartd.log
+error_log=/var/log/rc/smartd.log
+
+depend() {
+	need localmount
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+}

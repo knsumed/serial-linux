@@ -1,0 +1,29 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's sshd. Installed as /etc/init.d/sshd by
+# serial-rc-sync when the package is present; it replaces the translation of
+# sshd.service. To take it over, delete the second line and edit freely.
+
+description="Secure shell server"
+supervisor=supervise-daemon
+# Fedora keeps the options here
+if [ -r /etc/sysconfig/sshd ]; then . /etc/sysconfig/sshd; fi
+command=/usr/sbin/sshd
+command_args="-D -e $OPTIONS"
+pidfile=/run/sshd.supervisor.pid
+output_log=/var/log/rc/sshd.log
+error_log=/var/log/rc/sshd.log
+
+depend() {
+	need localmount
+	use net
+	after bootmisc
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+	for t in rsa ecdsa ed25519; do
+		[ -s /etc/ssh/ssh_host_${t}_key ] || /usr/libexec/openssh/sshd-keygen $t || return 1
+	done
+	/usr/sbin/sshd -t
+}

@@ -199,6 +199,7 @@ def checks(vm, a):
     expect("default runlevel reached", "rc-status -r", "default")
     expect("no service crashed", 'test -z "$(rc-status --crashed 2>/dev/null)"')
     expect("no service failed to start", "! ls /run/openrc/failed/* >/dev/null 2>&1")
+    services(vm, expect)
     expect("udev is running", "rc-service udev status >/dev/null")
     expect("dbus is running", "rc-service dbus status >/dev/null")
     expect("root filesystem is mounted read-write", "findmnt -no OPTIONS / | grep -qw rw")
@@ -232,6 +233,30 @@ def checks(vm, a):
         ok("poweroff turns the machine off")
     except subprocess.TimeoutExpired:
         no("poweroff did not turn the machine off")
+
+
+def services(vm, expect):
+    """Every enabled service, one by one: started, and its daemon alive."""
+    script = (
+        "bad=''; n=0; native=0; "
+        "for s in $(rc-update show boot default sysinit | awk '{print $1}' | sort -u); do "
+        "f=/etc/init.d/$s; n=$((n+1)); "
+        "sed -n 2p $f | grep -q 'serial-unit2rc:generated' || native=$((native+1)); "
+        "st=$(rc-service $s status 2>&1); "
+        "case $st in *started*) ;; *) bad=\"$bad $s(${st##*: })\"; continue ;; esac; "
+        "if grep -q '^supervisor=supervise-daemon' $f; then "
+        "p=$(cat /run/openrc/daemons/$s/* 2>/dev/null | sed -n 's/^pidfile=//p' | head -1); "
+        "[ -n \"$p\" ] && [ -d /proc/$(cat $p 2>/dev/null || echo x) ] || bad=\"$bad $s(supervisor-gone)\"; fi; "
+        "done; echo \"$n services, $native native OpenRC scripts, $((n-native)) translated from units\"; "
+        "[ -z \"$bad\" ] || { echo \"NOT RUNNING:$bad\"; false; }")
+    rc, out = vm.run("echo lain | sudo -S -p '' sh -c \"%s\"" % script.replace('\\', '\\\\').replace('"', '\\"').replace('$', '\\$'), 300)
+    for line in out.splitlines():
+        if "services," in line:
+            print("     " + line.strip(), flush=True)
+    if rc == 0:
+        ok("every enabled service is started")
+    else:
+        no("every enabled service is started (%s)" % out.strip().splitlines()[-1][:400])
 
 
 def sound(vm, expect):

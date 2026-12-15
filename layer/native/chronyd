@@ -1,0 +1,25 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's chronyd. Installed as /etc/init.d/chronyd by
+# serial-rc-sync when the package is present; it replaces the translation of
+# chronyd.service. To take it over, delete the second line and edit freely.
+
+description="Clock synchronisation"
+supervisor=supervise-daemon
+# Fedora keeps the options here
+if [ -r /etc/sysconfig/chronyd ]; then . /etc/sysconfig/chronyd; fi
+command=/usr/sbin/chronyd
+command_args="-n $OPTIONS"
+pidfile=/run/chronyd.supervisor.pid
+output_log=/var/log/rc/chronyd.log
+error_log=/var/log/rc/chronyd.log
+
+depend() {
+	need localmount
+	use net
+	provide ntp-client
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+}

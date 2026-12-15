@@ -1,0 +1,21 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's udisks2. Installed as /etc/init.d/udisks2 by
+# serial-rc-sync when the package is present; it replaces the translation of
+# udisks2.service. To take it over, delete the second line and edit freely.
+
+description="Disks and removable media"
+supervisor=supervise-daemon
+command=/usr/libexec/udisks2/udisksd
+pidfile=/run/udisks2.supervisor.pid
+output_log=/var/log/rc/udisks2.log
+error_log=/var/log/rc/udisks2.log
+
+depend() {
+	need dbus localmount
+	after udev-settle
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+}

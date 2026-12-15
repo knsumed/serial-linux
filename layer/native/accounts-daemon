@@ -1,0 +1,20 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's accounts-daemon. Installed as /etc/init.d/accounts-daemon by
+# serial-rc-sync when the package is present; it replaces the translation of
+# accounts-daemon.service. To take it over, delete the second line and edit freely.
+
+description="User account information"
+supervisor=supervise-daemon
+command=/usr/libexec/accounts-daemon
+pidfile=/run/accounts-daemon.supervisor.pid
+output_log=/var/log/rc/accounts-daemon.log
+error_log=/var/log/rc/accounts-daemon.log
+
+depend() {
+	need dbus localmount
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+}

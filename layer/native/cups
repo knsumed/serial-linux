@@ -1,0 +1,23 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's cups. Installed as /etc/init.d/cups by
+# serial-rc-sync when the package is present; it replaces the translation of
+# cups.service. To take it over, delete the second line and edit freely.
+
+description="Printing (CUPS)"
+supervisor=supervise-daemon
+command=/usr/bin/cupsd
+command_args="-f"
+pidfile=/run/cups.supervisor.pid
+output_log=/var/log/rc/cups.log
+error_log=/var/log/rc/cups.log
+
+depend() {
+	need localmount
+	use dbus avahi-daemon net
+	after bootmisc
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+}

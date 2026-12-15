@@ -1,0 +1,22 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's avahi-daemon. Installed as /etc/init.d/avahi-daemon by
+# serial-rc-sync when the package is present; it replaces the translation of
+# avahi-daemon.service. To take it over, delete the second line and edit freely.
+
+description="Local network name and service discovery"
+supervisor=supervise-daemon
+command=/usr/bin/avahi-daemon
+command_args="-s"
+pidfile=/run/avahi-daemon.supervisor.pid
+output_log=/var/log/rc/avahi-daemon.log
+error_log=/var/log/rc/avahi-daemon.log
+
+depend() {
+	need dbus localmount
+	use net
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+}

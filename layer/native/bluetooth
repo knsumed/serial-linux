@@ -1,0 +1,23 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's bluetooth. Installed as /etc/init.d/bluetooth by
+# serial-rc-sync when the package is present; it replaces the translation of
+# bluetooth.service. To take it over, delete the second line and edit freely.
+
+description="Bluetooth"
+supervisor=supervise-daemon
+command=/usr/libexec/bluetooth/bluetoothd
+pidfile=/run/bluetooth.supervisor.pid
+output_log=/var/log/rc/bluetooth.log
+error_log=/var/log/rc/bluetooth.log
+
+depend() {
+	need dbus localmount
+	after udev-settle
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+	# the daemon needs the subsystem; an adapter plugged in later finds it running
+	modprobe -q bluetooth || true
+}

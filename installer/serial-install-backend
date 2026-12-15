@@ -266,6 +266,22 @@ def bootloader(cfg, firmware, uuid):
     else:
         run("grub2-install", "--target=i386-pc", cfg["disk"], chroot=True)
     run("grub2-mkconfig", "-o", "/boot/grub2/grub.cfg", chroot=True)
+    # The boot entries were written while the disk had its installation-time
+    # name (and before our command line existed): point them at the UUID.
+    entries = TARGET + "/boot/loader/entries"
+    cmdline = open(TARGET + "/etc/kernel/cmdline").read().strip()
+    found = 0
+    for name in sorted(os.listdir(entries)) if os.path.isdir(entries) else []:
+        path = os.path.join(entries, name)
+        text = open(path).read()
+        text, n = re.subn(r"(?m)^options\s.*$", "options " + cmdline, text)
+        if not n:
+            text += "options %s\n" % cmdline
+        open(path, "w").write(text)
+        found += 1
+    if not found:
+        raise SystemExit("serial-install: no boot entry was created under /boot/loader/entries")
+    run("grub2-editenv", "/boot/grub2/grubenv", "unset", "kernelopts", chroot=True, check=False, quiet=True)
 
 
 def extras(cfg):

@@ -1,0 +1,25 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's sddm. Installed as /etc/init.d/sddm by
+# serial-rc-sync when the package is present; it replaces the translation of
+# sddm.service. To take it over, delete the second line and edit freely.
+
+description="Graphical login screen"
+supervisor=supervise-daemon
+command=/usr/bin/sddm
+pidfile=/run/sddm.supervisor.pid
+output_log=/var/log/rc/sddm.log
+error_log=/var/log/rc/sddm.log
+retry="TERM/30/KILL/5"
+
+depend() {
+	need localmount dbus elogind
+	# on Xorg sddm takes the first free console, so every getty goes first
+	after bootmisc agetty.tty1 agetty.tty2 agetty.tty3 agetty.tty4 agetty.tty5 agetty.tty6 udev-settle
+	provide display-manager
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+	if [ -r /etc/sysconfig/sddm ]; then set -a; . /etc/sysconfig/sddm; set +a; fi
+}

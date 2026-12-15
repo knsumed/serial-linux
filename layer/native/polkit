@@ -1,0 +1,22 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's polkit. Installed as /etc/init.d/polkit by
+# serial-rc-sync when the package is present; it replaces the translation of
+# polkit.service. To take it over, delete the second line and edit freely.
+
+description="Authorisation for desktop actions"
+supervisor=supervise-daemon
+command=/usr/lib/polkit-1/polkitd
+command_args="--no-debug --log-level=notice"
+pidfile=/run/polkit.supervisor.pid
+output_log=/var/log/rc/polkit.log
+error_log=/var/log/rc/polkit.log
+command_user=polkitd
+
+depend() {
+	need dbus localmount
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+}

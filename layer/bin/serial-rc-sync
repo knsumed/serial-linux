@@ -13,8 +13,12 @@
 #   --adopt   also enable in OpenRC whatever is enabled the systemd way
 #             (symlinks under /etc/systemd/system/*.wants, and aliases there)
 #
+# A service with a native OpenRC script under $SERIAL_LIBDIR/native gets that
+# script instead of a translation of its unit.
+#
 # Hand-written scripts are never touched: only files carrying the
-# "serial-unit2rc:generated" marker on their second line are managed.
+# "serial-unit2rc:generated" or "serial-rc-sync:native" marker on their
+# second line are managed.
 
 set -u
 
@@ -32,7 +36,7 @@ while [ $# -gt 0 ]; do
         -n) dry=1 ;;
         -v) verbose=1 ;;
         --adopt) adopt=1 ;;
-        -h|--help) sed -n '2,17s/^# \{0,1\}//p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,21s/^# \{0,1\}//p' "$0"; exit 0 ;;
         --) shift; break ;;
         -*) echo "serial-rc-sync: unknown option $1" >&2; exit 2 ;;
         *) break ;;
@@ -42,7 +46,7 @@ done
 
 note() { [ "$verbose" = 1 ] && echo "serial-rc-sync: $*" >&2; return 0; }
 marker='# serial-unit2rc:generated'
-is_generated() { [ -f "$1" ] && sed -n 2p "$1" | grep -q "^$marker"; }
+is_generated() { [ -f "$1" ] && sed -n 2p "$1" | grep -q "^$marker\|^# serial-rc-sync:native"; }
 
 # unit name -> path of the file that defines it ("" if none, "masked" if masked)
 unit_file() {
@@ -109,9 +113,14 @@ sync_unit() {
         fi
     fi
     tmp=$(mktemp) || return 1
-    # shellcheck disable=SC2046
-    "$SERIAL_UNIT2RC" --name "$u" "$f" $(dropins "$u") > "$tmp"
-    st=$?
+    if [ -f "$SERIAL_LIBDIR/native/$n" ]; then
+        cat "$SERIAL_LIBDIR/native/$n" > "$tmp"
+        st=$?
+    else
+        # shellcheck disable=SC2046
+        "$SERIAL_UNIT2RC" --name "$u" "$f" $(dropins "$u") > "$tmp"
+        st=$?
+    fi
     if [ $st = 3 ]; then
         note "$u: nothing to run"
         rm -f "$tmp"

@@ -1,0 +1,20 @@
+#!/usr/bin/openrc-run
+# serial-rc-sync:native
+# Native OpenRC service for Fedora's rtkit-daemon. Installed as /etc/init.d/rtkit-daemon by
+# serial-rc-sync when the package is present; it replaces the translation of
+# rtkit-daemon.service. To take it over, delete the second line and edit freely.
+
+description="Realtime scheduling for sound"
+supervisor=supervise-daemon
+command=/usr/libexec/rtkit-daemon
+pidfile=/run/rtkit-daemon.supervisor.pid
+output_log=/var/log/rc/rtkit-daemon.log
+error_log=/var/log/rc/rtkit-daemon.log
+
+depend() {
+	need dbus
+}
+
+start_pre() {
+	checkpath -d -m 0755 /var/log/rc
+}

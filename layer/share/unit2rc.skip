@@ -36,3 +36,11 @@ serial-getty@*.service
 console-getty.service
 container-getty@*.service
 autovt@*.service
+
+# these only read the systemd journal, which nothing writes here
+abrt-journal-core.service
+abrt-xorg.service
+abrt-oops.service
+
+# manages systemd's cgroup tree for the desktop session
+uresourced.service

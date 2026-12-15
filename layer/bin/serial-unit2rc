@@ -33,7 +33,7 @@ function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
 
 # List-type keys accumulate; an empty assignment resets them.
 function is_list(k) {
-    return k ~ /^(ExecStart|ExecStartPre|ExecStartPost|ExecStop|ExecStopPost|ExecReload|ExecCondition|Environment|EnvironmentFile|After|Before|Requires|Wants|BindsTo|Requisite|PartOf|Alias|WantedBy|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|ConfigurationDirectory|ConditionPathExists|ConditionPathIsDirectory|ConditionFileNotEmpty|ConditionDirectoryNotEmpty|ConditionFileIsExecutable|ConditionKernelCommandLine)$/
+    return k ~ /^(ExecStart|ExecStartPre|ExecStartPost|ExecStop|ExecStopPost|ExecReload|ExecCondition|Environment|EnvironmentFile|After|Before|Requires|Wants|BindsTo|Requisite|PartOf|Alias|WantedBy|RuntimeDirectory|StateDirectory|CacheDirectory|LogsDirectory|ConfigurationDirectory|ConditionPathExists|ConditionPathIsDirectory|ConditionFileNotEmpty|ConditionDirectoryNotEmpty|ConditionFileIsExecutable|ConditionKernelCommandLine|ConditionVirtualization)$/
 }
 
 function known(k) {
@@ -203,7 +203,14 @@ function cond(k, test, neg_ok,    i, p, neg) {
     for (i = 1; i <= n[k]; i++) {
         p = spec(list[k, i]); neg = 0
         while (p ~ /^[|!]/) { if (substr(p, 1, 1) == "!") neg = !neg; p = substr(p, 2) }
-        if (test == "cmdline") {
+        if (test == "virt") {
+            # yes/no, or a specific kind (kvm, vm, container, docker...)
+            if (p ~ /^(yes|true|1)$/)      printf "\t%ssystemd-detect-virt -q || return 1\n", neg ? "! " : ""
+            else if (p ~ /^(no|false|0)$/) printf "\t%ssystemd-detect-virt -q || return 1\n", neg ? "" : "! "
+            else if (p == "vm")            printf "\t%ssystemd-detect-virt -q --vm || return 1\n", neg ? "! " : ""
+            else if (p == "container")     printf "\t%ssystemd-detect-virt -q --container || return 1\n", neg ? "! " : ""
+            else printf "\t%s[ \"$(systemd-detect-virt 2>/dev/null)\" = %s ] || return 1\n", neg ? "! " : "", sq(p)
+        } else if (test == "cmdline") {
             printf "\t%sgrep -qw -- %s /proc/cmdline || return 1\n", neg ? "! " : "", sq(p)
         } else if (test == "dirnotempty")
             printf "\t%s[ -n \"$(ls -A %s 2>/dev/null)\" ] || return 1\n", neg ? "! " : "", sq(p)
@@ -388,6 +395,7 @@ END {
     cond("ConditionPathExists", "-e"); cond("ConditionPathIsDirectory", "-d")
     cond("ConditionFileNotEmpty", "-s"); cond("ConditionFileIsExecutable", "-x")
     cond("ConditionDirectoryNotEmpty", "dirnotempty"); cond("ConditionKernelCommandLine", "cmdline")
+    cond("ConditionVirtualization", "virt")
     print "\t:"
     print "}"
 

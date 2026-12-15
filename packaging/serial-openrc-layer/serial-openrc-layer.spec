@@ -1,5 +1,5 @@
 Name:           serial-openrc-layer
-Version:        0.4.2
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Makes a Fedora system boot and manage services with OpenRC
 
@@ -45,6 +45,8 @@ install -m 755 bin/serial-unit2rc bin/serial-rc-sync bin/serial-openrc-divert bi
 install -m 755 bin/systemctl %{buildroot}%{_libexecdir}/serial-openrc/systemctl
 install -m 755 init.d/* %{buildroot}%{_sysconfdir}/init.d/
 install -m 644 share/unit2rc.skip %{buildroot}%{_prefix}/lib/serial-openrc/
+install -d %{buildroot}%{_prefix}/lib/serial-openrc/native
+install -m 755 native/* %{buildroot}%{_prefix}/lib/serial-openrc/native/
 cp -a quirks %{buildroot}%{_prefix}/lib/serial-openrc/
 # per-user services, and their default runlevel for accounts created later
 install -d %{buildroot}%{_sysconfdir}/user/init.d %{buildroot}%{_sysconfdir}/pam.d \
@@ -126,6 +128,12 @@ fi
 %{_sysconfdir}/init.d/tmpfiles-setup
 
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.0-1
+- Native OpenRC scripts for the main daemons (network, login screen,
+  Bluetooth, printing, polkit, disks, firewall, ssh, clock), preferred over
+  translated units
+- Skip services that only work with the systemd journal or cgroups
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.4.2-1
 - Requires diffutils (serial-rc-sync uses cmp)
 - systemctl --root on a tree without this layer uses the real systemctl

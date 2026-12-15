@@ -154,6 +154,7 @@ def main():
 def checks(vm, a):
     def shot(name):
         if a.shots:
+            os.makedirs(a.shots, exist_ok=True)
             vm.shot(os.path.join(a.shots, name))
 
     print("--- boot")

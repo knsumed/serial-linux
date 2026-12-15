@@ -18,6 +18,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # branding/palette.md, as curses wants it (0-1000). On the Linux console the
 # vt-palette service has already set these and nothing is changed here.
 PALETTE = ["291b1b", "601e29", "7fa89e", "b89b8f", "5c6169", "848291", "8b9da4", "ddd2cd"]
+BRIGHT = ["796760", "a8404f", "b9d5ce", "ead7c9", "b8b9c0", "c5bace", "cfe3dd", "f3ebe6"]
+
+
+def vt_palette():
+    """Repaint the Linux console palette. Leaving curses sends "ESC ] R", which
+    puts the kernel's stock colours back (our brown turns orange)."""
+    if os.environ.get("TERM") == "linux" and sys.stdout.isatty():
+        sys.stdout.write("".join("\033]P%x%s" % (i, h) for i, h in enumerate(PALETTE + BRIGHT)))
+        sys.stdout.flush()
 BLACK, RED, GREEN, BROWN, BLUE, MAGENTA, CYAN, WHITE = range(8)
 P_TEXT, P_BAR, P_ACCENT, P_BOX, P_SELECT, P_DIM, P_ERROR = range(1, 8)
 
@@ -500,8 +509,11 @@ class Installer:
         if shutil.which("nmtui"):
             if self.confirm("Not connected.", "Open the network settings?"):
                 curses.endwin()
+                vt_palette()
                 subprocess.call(["nmtui"])
                 self.scr.refresh()
+                vt_palette()          # after the refresh: coming back to curses resets it too
+                self.scr.redrawwin()
                 self.net = online()
         else:
             self.message("Internet connection", "Not connected. Plug in a cable, or leave the installer and set up the network first.")
@@ -522,6 +534,7 @@ def main():
     path = args[args.index("--config") + 1] if "--config" in args else "/tmp/serial-install.json"
     os.environ.setdefault("ESCDELAY", "25")
     cfg = curses.wrapper(run, args)
+    vt_palette()
     if cfg is None:
         print("Nothing was changed.")
         return 1

@@ -282,6 +282,13 @@ def bootloader(cfg, firmware, uuid):
     if not found:
         raise SystemExit("serial-install: no boot entry was created under /boot/loader/entries")
     run("grub2-editenv", "/boot/grub2/grubenv", "unset", "kernelopts", chroot=True, check=False, quiet=True)
+    # Where /dev/disk/by-uuid is missing (no udev), grub2-mkconfig names the
+    # device node instead of the UUID.
+    path = TARGET + "/boot/grub2/grub.cfg"
+    text = open(path).read()
+    fixed = re.sub(r"root=/dev/\S+", "root=UUID=" + uuid, text)
+    if fixed != text:
+        open(path, "w").write(fixed)
 
 
 def extras(cfg):

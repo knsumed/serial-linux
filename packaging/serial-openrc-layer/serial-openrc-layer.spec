@@ -1,5 +1,5 @@
 Name:           serial-openrc-layer
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Makes a Fedora system boot and manage services with OpenRC
 
@@ -128,6 +128,9 @@ fi
 %{_sysconfdir}/init.d/tmpfiles-setup
 
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.1-1
+- Do not wait for the network during boot (NetworkManager-wait-online)
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.0-1
 - Native OpenRC scripts for the main daemons (network, login screen,
   Bluetooth, printing, polkit, disks, firewall, ssh, clock), preferred over

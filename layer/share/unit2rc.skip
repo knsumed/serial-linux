@@ -44,3 +44,9 @@ abrt-oops.service
 
 # manages systemd's cgroup tree for the desktop session
 uresourced.service
+
+# these hold the boot until the network is up (up to a minute, or for good
+# without a connection). systemd only runs them when a unit asks for
+# network-online.target; nothing does here.
+NetworkManager-wait-online.service
+systemd-networkd-wait-online*.service

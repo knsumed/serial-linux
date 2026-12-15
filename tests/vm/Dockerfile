@@ -20,7 +20,15 @@ RUN if [ -f /etc/i3/config ]; then \
     fi
 # Under emulation without a GPU the greeter's OpenGL path (llvmpipe) is slow
 # and has crashed; draw it in software here. Real installs are not changed.
-RUN if [ -d /etc/sddm.conf.d ]; then printf '[General]\nGreeterEnvironment=QT_QUICK_BACKEND=software\n' > /etc/sddm.conf.d/90-test-vm.conf; fi
+RUN if [ -d /etc/sddm.conf.d ]; then \
+        env=QT_QUICK_BACKEND=software; \
+        if [ -f /usr/lib/sddm/sddm.conf.d/plasma-wayland.conf ] || grep -qs DisplayServer=wayland /usr/lib/sddm/sddm.conf.d/*; then \
+            env=QT_WAYLAND_SHELL_INTEGRATION=layer-shell,$env; fi; \
+        printf '[General]\nGreeterEnvironment=%s\n' "$env" > /etc/sddm.conf.d/90-test-vm.conf; fi
+# Fedora's KDE group brings Plasma Login Manager, which is built on systemd
+# user units. Keep sddm as the only display manager, and skip the first-run
+# wizard (the test user already exists).
+RUN if [ -e /etc/init.d/plasmalogin ]; then rc-update del plasmalogin default; rc-update del plasma-setup default; touch /etc/plasma-setup-done; fi; true
 RUN echo '/dev/vda / ext4 defaults 0 1' > /etc/fstab && \
     ln -sf agetty /etc/init.d/agetty.ttyS0 && rc-update add agetty.ttyS0 default
 RUN kver=$(ls /lib/modules | head -1) && \

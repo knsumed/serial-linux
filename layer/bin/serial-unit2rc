@@ -142,6 +142,9 @@ function svc(u,    b) {
     if (b == "systemd-sysctl") return "sysctl"
     if (b == "systemd-modules-load") return "modules"
     if (b == "systemd-random-seed") return "seedrng"
+    # Ordering after the login prompts matters: a display manager then finds
+    # their consoles taken and puts the display on the next free one.
+    if (b ~ /^(serial-)?getty@[A-Za-z0-9]+$/) { sub(/^.*@/, "", b); return "agetty." b }
     if (b ~ /^getty@|^serial-getty@|^getty$/) return "getty"
     if (b ~ /^systemd-|^initrd-|^dracut-|@/) return ""
     return b

@@ -15,6 +15,40 @@ to remove it. It is simply never started:
 
 Removing `serial-openrc-layer` restores both files.
 
+### Boot: from the initramfs to OpenRC
+
+Fedora's initramfs (dracut) runs systemd inside itself, and that stays so.
+Two things had to be fixed for it to hand over to OpenRC, both done by the
+dracut module `99serial-openrc`:
+
+- dracut copies `/usr/bin/systemctl` into the initramfs, which on this
+  system is the layer's script. The module puts the real one there instead,
+  otherwise the switch to the real root never happens and the boot hangs.
+- systemd in the initramfs starts the systemd it finds on the root
+  filesystem. The module tells it to start `/usr/bin/openrc-init`, so no
+  `init=` kernel argument is needed.
+
+The initramfs must be rebuilt (`dracut -f`) after the layer is installed.
+
+### Sessions: elogind
+
+Display managers and desktops ask `org.freedesktop.login1` for seats,
+sessions and device access. `packaging/elogind/` builds elogind 255.27, the
+login manager of systemd as a standalone daemon, with an OpenRC service.
+Fedora's PAM configuration names `pam_systemd.so` everywhere, so the layer
+points that name at `pam_elogind.so` while elogind is installed.
+
+elogind's `loginctl` is at `/usr/libexec/elogind-tools/loginctl`, because
+`/usr/bin/loginctl` belongs to systemd and talks to the same bus name.
+
+### Display manager
+
+`sddm` works as packaged by Fedora: its unit is translated, the layer adds a
+dependency on D-Bus and elogind, and Fedora's preset enables it. When sddm
+is installed in the same transaction as the layer, `serial-rc-sync --adopt`
+carries over the `display-manager.service` alias that the real `systemctl`
+left behind.
+
 ## Unit translation
 
 `serial-rc-sync` writes `/etc/init.d/NAME` for each `NAME.service`. Files it
@@ -54,10 +88,11 @@ Add local patterns to `/etc/serial-openrc/unit2rc.skip`.
   yet; they need a cron bridge.
 - **No user services** (`systemctl --user`). PipeWire and desktop session
   services need another way to start.
-- **No logind.** Fedora does not package elogind. Desktops that need a
-  session manager will not work until it is packaged; sway and Hyprland can
-  use seatd.
-- **No journal.** `journalctl` has nothing to show. Logs go to
+- **polkit and elogind.** Fedora's polkit is built against libsystemd and
+  has not been checked against elogind sessions yet. Desktop actions that
+  ask polkit (mounting, network settings) may be refused.
+- **No journal.** `journalctl` has nothing to show, and programs that log
+  only to the journal (sddm) leave no log. Other logs go to
   `/var/log/rc/` and to a syslog daemon if one is installed.
 - **SELinux.** OpenRC is built without SELinux support and Fedora's policy
   has no rules for it. Expect to need permissive mode on a real install.
@@ -68,9 +103,19 @@ Add local patterns to `/etc/serial-openrc/unit2rc.skip`.
 
 ## Tested so far
 
-Only in a Fedora 45 container, x86_64 (`tests/boot/run.sh`). Not yet tested:
-a real kernel boot (initramfs handover, udev, virtual consoles, fsck), any
-desktop, and aarch64.
+On x86_64 only, with Fedora 45:
+
+- `tests/boot/run.sh`: a container with `openrc-init` as PID 1. Package
+  installs, presets, service start, stop, reload, respawn and poweroff.
+- `tests/vm/run.py --graphical`: the real kernel in QEMU. The initramfs
+  hands over to OpenRC, password login on the serial and virtual consoles,
+  udev, D-Bus, sudo, elogind, sddm on Xorg with the Serial Linux theme, login
+  into an i3 session registered with elogind, poweroff.
+- `tests/grub`: the GRUB theme, as a bootable menu in QEMU.
+
+Not tested: installation to a disk with GRUB actually booting the system,
+real hardware, Wayland sessions (sway, Hyprland), any full desktop,
+suspend, and aarch64.
 
 ## OpenRC patches
 

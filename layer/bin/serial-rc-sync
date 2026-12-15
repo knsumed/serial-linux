@@ -11,7 +11,7 @@
 #   -n        show what would change, write nothing
 #   -v        say what is skipped and why
 #   --adopt   also enable in OpenRC whatever is enabled the systemd way
-#             (symlinks under /etc/systemd/system/*.wants)
+#             (symlinks under /etc/systemd/system/*.wants, and aliases there)
 #
 # Hand-written scripts are never touched: only files carrying the
 # "serial-unit2rc:generated" marker on their second line are managed.
@@ -149,19 +149,34 @@ else
     done
 fi
 
+adopt_one() {
+    n=$1
+    [ -e "$SERIAL_INITD/$n" ] || sync_unit "$n.service" >/dev/null
+    [ -e "$SERIAL_INITD/$n" ] || return 0
+    if [ "$dry" = 1 ]; then echo "would enable $n"; return 0; fi
+    rc-update -q add "$n" default >/dev/null 2>&1 && echo "enabled $n"
+    return 0
+}
+
 if [ "$adopt" = 1 ]; then
     for l in "$SERIAL_ETC_UNITS"/*.wants/*; do
         [ -L "$l" ] || continue
         u=${l##*/}
         case $u in
-            *.service) n=${u%.service} ;;
-            *.socket) n=${u%.socket} ;;
-            *) continue ;;
+            *.service) adopt_one "${u%.service}" ;;
+            *.socket) adopt_one "${u%.socket}" ;;
         esac
-        [ -e "$SERIAL_INITD/$n" ] || sync_unit "$n.service" >/dev/null
-        [ -e "$SERIAL_INITD/$n" ] || continue
-        if [ "$dry" = 1 ]; then echo "would enable $n"; continue; fi
-        rc-update -q add "$n" default >/dev/null 2>&1 && echo "enabled $n"
+    done
+    # "systemctl enable" on a unit with Alias= and no WantedBy= leaves only
+    # the alias behind: display-manager.service -> sddm.service.
+    for l in "$SERIAL_ETC_UNITS"/*.service; do
+        [ -L "$l" ] || continue
+        target=$(readlink "$l")
+        u=${target##*/}
+        case $target in /dev/null) continue ;; esac
+        case $u in *.service) ;; *) continue ;; esac
+        [ "$u" = "${l##*/}" ] && continue
+        adopt_one "${u%.service}"
     done
 fi
 

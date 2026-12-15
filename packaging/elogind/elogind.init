@@ -1,0 +1,21 @@
+#!/usr/bin/openrc-run
+# elogind: systemd's login manager, built to run without systemd. It tracks
+# seats and sessions and hands devices to the display server.
+
+description="Login and seat manager"
+supervisor=supervise-daemon
+command=/usr/libexec/elogind
+pidfile=/run/elogind.supervisor.pid
+
+depend() {
+	need dbus
+	use udev
+	after udev-settle
+	# everything that asks for systemd-logind gets this
+	provide logind
+}
+
+start_pre() {
+	# elogind needs its own named cgroup hierarchy or the unified one
+	checkpath -d -m 0755 /run/systemd
+}

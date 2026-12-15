@@ -2,8 +2,9 @@
 # serial-openrc-divert apply|restore
 #
 # The systemd package owns /usr/bin/systemctl and /usr/bin/init (and reboot,
-# poweroff, halt, shutdown as symlinks to systemctl). "apply" moves the real
-# systemctl aside and points those names at OpenRC; "restore" undoes it.
+# poweroff, halt, shutdown as symlinks to systemctl), and systemd-pam owns
+# pam_systemd.so. "apply" moves the real files aside and points those names at
+# OpenRC and elogind; "restore" undoes it.
 # Both are safe to run repeatedly: the package triggers call "apply" after
 # every systemd install or update.
 
@@ -11,6 +12,7 @@ set -eu
 shim=/usr/libexec/serial-openrc/systemctl
 keep=/usr/lib/serial-openrc/real
 bin=/usr/bin
+pamdirs="/usr/lib64/security /usr/lib/security"
 
 is_ours() { [ -L "$1" ] && [ "$(readlink "$1")" = "$2" ]; }
 
@@ -30,6 +32,16 @@ apply)
         if [ -L "$bin/init" ]; then readlink "$bin/init" > "$keep/init.target"; fi
         ln -sfn openrc-init "$bin/init"
     fi
+    # Every PAM stack on Fedora names pam_systemd.so to register sessions.
+    # With elogind installed, that name has to lead to pam_elogind.so.
+    for d in $pamdirs; do
+        [ -e "$d/pam_elogind.so" ] || continue
+        if [ -e "$d/pam_systemd.so" ] && ! is_ours "$d/pam_systemd.so" pam_elogind.so; then
+            mkdir -p "$keep$d"
+            mv -f "$d/pam_systemd.so" "$keep$d/pam_systemd.so"
+        fi
+        ln -sfn pam_elogind.so "$d/pam_systemd.so"
+    done
     ;;
 restore)
     if is_ours "$bin/systemctl" "$shim"; then
@@ -41,6 +53,12 @@ restore)
         if [ -s "$keep/init.target" ]; then ln -s "$(cat "$keep/init.target")" "$bin/init"; fi
     fi
     rm -f "$keep/init.target"
+    for d in $pamdirs; do
+        if is_ours "$d/pam_systemd.so" pam_elogind.so; then
+            rm -f "$d/pam_systemd.so"
+            if [ -e "$keep$d/pam_systemd.so" ]; then mv -f "$keep$d/pam_systemd.so" "$d/pam_systemd.so"; fi
+        fi
+    done
     if [ ! -e "$bin/systemctl" ]; then
         for n in reboot poweroff halt shutdown; do
             if is_ours "$bin/$n" systemctl; then rm -f "$bin/$n"; fi

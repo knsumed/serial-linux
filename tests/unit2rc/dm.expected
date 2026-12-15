@@ -1,0 +1,47 @@
+#!/usr/bin/openrc-run
+# serial-unit2rc:generated from dm.service
+# This file is regenerated when the unit changes. To take it over, delete
+# the line above and edit freely: it will then be left alone.
+
+description='Simple Desktop Display Manager'
+
+supervisor=supervise-daemon
+command='/usr/bin/sddm'
+pidfile='/run/dm.supervisor.pid'
+retry='TERM/90/KILL/5'
+output_log='/var/log/rc/dm.log'
+error_log='/var/log/rc/dm.log'
+
+depend() {
+	need localmount
+	after bootmisc agetty.tty1 plymouth-quit elogind
+	provide display-manager
+	:
+}
+
+unit_env() {
+	if [ -r '/etc/sysconfig/sddm' ]; then set -a; . '/etc/sysconfig/sddm'; set +a; fi
+	:
+}
+
+unit_conditions() {
+	:
+}
+
+unit_mainpid() {
+	service_get_value child_pid
+}
+
+start_pre() {
+	unit_env
+	checkpath -d -m 0755 /var/log/rc
+	:
+}
+
+start() {
+	if ! unit_conditions; then
+		ewarn "$RC_SVCNAME: start condition not met, skipping"
+		return 0
+	fi
+	default_start
+}

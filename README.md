@@ -4,9 +4,12 @@ A Fedora-based distribution themed after *Serial Experiments Lain*, booting
 with **OpenRC** instead of systemd. Codename for 1.0: **Present Day**.
 
 Status: early work in progress. There is no installable image yet. What
-exists today is the OpenRC layer, tested in a Fedora 45 container.
+exists today: Fedora 45 booting with OpenRC in a virtual machine up to a
+graphical login (SDDM) and an i3 session, and the theme.
 
-![Fedora 45 running under OpenRC](docs/screenshots/05-openrc-running.png)
+| Boot menu | Login | Session |
+|---|---|---|
+| ![GRUB](docs/screenshots/06-grub.png) | ![SDDM](docs/screenshots/07-sddm.png) | ![i3](docs/screenshots/08-session.png) |
 
 ## What is here
 
@@ -14,9 +17,11 @@ exists today is the OpenRC layer, tested in a Fedora 45 container.
 |---|---|
 | `packaging/openrc/` | RPM of OpenRC 0.64.3 for Fedora 45, with two fixes |
 | `packaging/serial-openrc-layer/` | RPM of the compatibility layer |
-| `layer/` | the layer itself: tools, native services, quirks |
-| `branding/fastfetch/` | fastfetch logos and configs |
-| `tests/` | translator tests and the container boot test |
+| `packaging/elogind/` | RPM of elogind 255.27 (sessions and seats without systemd) |
+| `packaging/serial-branding/` | RPMs of the theme: console, fastfetch, SDDM, GRUB, wallpaper |
+| `layer/` | the layer itself: tools, native services, quirks, dracut module |
+| `branding/` | palette, logos, artwork, SDDM and GRUB themes |
+| `tests/` | translator tests, container boot test, VM boot test, GRUB menu test |
 | `docs/` | notes and screenshots of each step |
 
 ## How the OpenRC layer works
@@ -43,7 +48,15 @@ libxcrypt-devel createrepo_c`:
     scripts/build-rpms.sh       # RPMs and a dnf repo in out/repo
     tests/run-unit2rc.sh        # translator tests
     tests/boot/run.sh           # boots a container with openrc-init (needs docker)
+    tests/vm/build.sh elogind sddm sddm-x11 xorg-x11-server-Xorg i3 xterm feh serial-branding-sddm
+    tests/vm/run.py --graphical # boots that image in QEMU: console login, SDDM, i3
+    tests/grub/build.sh && tests/grub/shot.py grub.png   # GRUB menu with the theme
 
 ## License
 
-GPL-3.0-or-later for the code in this repository. OpenRC is BSD-2-Clause.
+GPL-3.0-or-later for the code in this repository. OpenRC is BSD-2-Clause,
+elogind is LGPL-2.1-or-later.
+
+The pictures in `branding/artwork/` are **not** covered by that licence.
+They show a character from *Serial Experiments Lain* and belong to their
+rights holders; see `branding/artwork/README.md` before redistributing.

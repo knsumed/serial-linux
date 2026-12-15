@@ -1,0 +1,256 @@
+#!/usr/bin/env python3
+"""Boot the image from tests/vm/build.sh in QEMU and check the login path.
+
+    tests/vm/run.py [--shots DIR] [--graphical]
+
+Without KVM this runs under emulation and takes a few minutes.
+"""
+import argparse, json, os, re, socket, subprocess, sys, tempfile, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(HERE, "..", "..", "out", "vm")
+fails = 0
+
+
+def ok(msg):
+    print("ok   " + msg, flush=True)
+
+
+def no(msg):
+    global fails
+    fails += 1
+    print("FAIL " + msg, flush=True)
+
+
+class VM:
+    def __init__(self, mem="3072"):
+        self.dir = tempfile.mkdtemp(prefix="serial-vm-")
+        self.ser_path = os.path.join(self.dir, "serial")
+        self.qmp_path = os.path.join(self.dir, "qmp")
+        self.log = b""
+        accel = "kvm" if os.access("/dev/kvm", os.W_OK) else "tcg,thread=multi"
+        cmd = [
+            "qemu-system-x86_64", "-accel", accel, "-cpu", "max", "-smp", "4", "-m", mem,
+            "-kernel", os.path.join(OUT, "vmlinuz"), "-initrd", os.path.join(OUT, "initramfs.img"),
+            "-append", "root=/dev/vda rw console=tty0 console=ttyS0,115200",
+            "-drive", "file=%s,if=virtio,format=raw,snapshot=on" % os.path.join(OUT, "disk.img"),
+            "-display", "none", "-vga", "std", "-nic", "none",
+            "-serial", "unix:%s,server=on,wait=off" % self.ser_path,
+            "-qmp", "unix:%s,server=on,wait=off" % self.qmp_path,
+        ]
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        self.logf = open(os.path.join(OUT, "serial.log"), "wb")
+        self.ser = self._connect(self.ser_path)
+        self.qmp = self._connect(self.qmp_path)
+        self.qmpf = self.qmp.makefile("rw")
+        self.qmpf.readline()
+        self.cmd("qmp_capabilities")
+
+    def _connect(self, path):
+        for _ in range(100):
+            try:
+                s = socket.socket(socket.AF_UNIX)
+                s.connect(path)
+                return s
+            except OSError:
+                time.sleep(0.1)
+        raise SystemExit("qemu did not start: " + self.proc.stderr.read().decode())
+
+    def cmd(self, name, **args):
+        self.qmpf.write(json.dumps({"execute": name, "arguments": args}) + "\n")
+        self.qmpf.flush()
+        while True:
+            r = json.loads(self.qmpf.readline())
+            if "return" in r or "error" in r:
+                return r
+
+    # colour and cursor sequences, and the OSC marks bash prints around commands
+    ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(\x07|\x1b\\)")
+
+    def text(self, start):
+        return self.ANSI.sub("", self.log[start:].decode(errors="replace"))
+
+    def wait(self, pattern, timeout):
+        """Read the serial console until pattern shows up. Returns the text since the last call."""
+        start = len(self.log)
+        end = time.time() + timeout
+        self.ser.settimeout(1)
+        while time.time() < end:
+            if re.search(pattern, self.text(start)):
+                return self.text(start)
+            try:
+                data = self.ser.recv(65536)
+                if not data:
+                    break
+                self.log += data
+                self.logf.write(data)
+                self.logf.flush()
+            except socket.timeout:
+                pass
+        return None
+
+    def send(self, text):
+        self.ser.sendall(text.encode())
+
+    def run(self, command, timeout=120):
+        """Run a shell command on the serial console, return (status, output)."""
+        self.send(command + "; echo __rc=$?__\n")
+        got = self.wait(r"__rc=\d+__", timeout)
+        if got is None:
+            return None, ""
+        got = got.replace("\r", "")
+        m = re.search(r"__rc=(\d+)__", got)
+        return int(m.group(1)), got[: m.start()].strip()
+
+    KEYS = {" ": "spc", "\n": "ret", "-": "minus", ".": "dot", "/": "slash", "=": "equal", ";": "semicolon"}
+
+    def type(self, text):
+        for ch in text:
+            key = self.KEYS.get(ch, ch)
+            self.cmd("send-key", keys=[{"type": "qcode", "data": key}])
+            time.sleep(0.15)
+
+    def shot(self, path):
+        from PIL import Image
+        ppm = os.path.join(self.dir, "shot.ppm")
+        self.cmd("screendump", filename=ppm)
+        time.sleep(0.5)
+        Image.open(ppm).save(path)
+
+    def wait_picture(self, timeout):
+        """Wait until the screen shows a picture rather than a console."""
+        from PIL import Image
+        ppm = os.path.join(self.dir, "probe.ppm")
+        end = time.time() + timeout
+        while time.time() < end:
+            self.cmd("screendump", filename=ppm)
+            time.sleep(1)
+            # a console has a handful of colours, a drawn login screen thousands
+            if len(Image.open(ppm).convert("RGB").getcolors(1 << 24)) > 500:
+                return True
+            time.sleep(9)
+        return False
+
+    def stop(self):
+        self.proc.kill()
+        self.logf.close()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--shots", help="directory for screenshots")
+    ap.add_argument("--graphical", action="store_true", help="also check the display manager")
+    a = ap.parse_args()
+    vm = VM()
+    try:
+        checks(vm, a)
+    finally:
+        vm.stop()
+    print("all VM checks passed" if not fails else "%d VM check(s) failed, serial log in out/vm/serial.log" % fails)
+    sys.exit(1 if fails else 0)
+
+
+def checks(vm, a):
+    def shot(name):
+        if a.shots:
+            vm.shot(os.path.join(a.shots, name))
+
+    print("--- boot")
+    if vm.wait(r"OpenRC [\d.]+ is starting up", 600) is None:
+        return no("OpenRC never started (kernel or initramfs problem)")
+    ok("the initramfs hands over to OpenRC")
+    if vm.wait(r"serial login: $", 900) is None:
+        return no("no login prompt on the serial console")
+    ok("login prompt on the serial console")
+    time.sleep(5)
+    shot("vm-login-prompt.png")
+
+    print("--- console login")
+    vm.send("lain\n")
+    if vm.wait(r"Password: ", 60) is None:
+        return no("no password prompt")
+    vm.send("lain\n")
+    if vm.wait(r"\$ $", 60) is None:
+        return no("password accepted and shell started")
+    ok("lain can log in with a password")
+    vm.send("unset PROMPT_COMMAND; trap - DEBUG; export PS0='' PS1='' TERM=dumb; stty -echo\n")
+    time.sleep(2)
+
+    def expect(desc, command, want=None, timeout=120):
+        rc, out = vm.run(command, timeout)
+        if rc == 0 and (want is None or out.splitlines()[-1:] == [want]):
+            ok(desc)
+        else:
+            no("%s (exit %s, output: %s)" % (desc, rc, out[-300:]))
+
+    expect("PID 1 is openrc-init", "readlink /proc/1/exe 2>/dev/null || ps -p 1 -o comm=", None)
+    expect("PID 1 is named init", "ps -p 1 -o args=", "/usr/bin/openrc-init")
+    expect("default runlevel reached", "rc-status -r", "default")
+    expect("no service crashed", 'test -z "$(rc-status --crashed 2>/dev/null)"')
+    expect("no service failed to start", "! ls /run/openrc/failed/* >/dev/null 2>&1")
+    expect("udev is running", "rc-service udev status >/dev/null")
+    expect("dbus is running", "rc-service dbus status >/dev/null")
+    expect("root filesystem is mounted read-write", "findmnt -no OPTIONS / | grep -qw rw")
+    expect("hostname is set", "hostname", "serial")
+    expect("sudo works for wheel", "echo lain | sudo -S -p '' id -u", "0")
+
+    if a.graphical:
+        graphical(vm, expect, shot)
+        # the display is on the first console without a login prompt (tty7)
+        expect("switch to the first console", "echo lain | sudo -S -p '' chvt 1")
+        time.sleep(5)
+
+    print("--- virtual console login")
+    vm.type("lain\n")
+    time.sleep(3)
+    vm.type("lain\n")
+    time.sleep(8)
+    expect("lain is logged in on tty1 too", "who | grep -c 'lain *tty1'", "1")
+    vm.type("lain fetch\n")
+    time.sleep(15)
+    shot("vm-tty-session.png")
+
+    print("--- shutdown")
+    vm.send("echo lain | sudo -S -p '' poweroff\n")
+    try:
+        vm.proc.wait(timeout=300)
+        ok("poweroff turns the machine off")
+    except subprocess.TimeoutExpired:
+        no("poweroff did not turn the machine off")
+
+
+def graphical(vm, expect, shot):
+    loginctl = "/usr/libexec/elogind-tools/loginctl"
+    print("--- graphical login")
+    expect("elogind is running", "rc-service elogind status >/dev/null")
+    expect("display manager is running", "rc-service sddm status >/dev/null")
+    expect("an X server is up", "for i in $(seq 150); do pgrep -x Xorg >/dev/null && break; sleep 2; done; pgrep -x Xorg >/dev/null", timeout=400)
+    expect("the greeter is up", "for i in $(seq 150); do pgrep -f sddm-greeter >/dev/null && break; sleep 2; done; pgrep -f sddm-greeter >/dev/null", timeout=400)
+    if vm.wait_picture(600):
+        ok("the login screen is drawn")
+    else:
+        no("the login screen is drawn (screen stays blank)")
+    time.sleep(20)
+    shot("vm-sddm.png")
+    # user name, Enter, password, Enter
+    vm.type("lain\n")
+    time.sleep(2)
+    vm.type("lain\n")
+    expect("logging in starts the i3 session", "for i in $(seq 150); do pgrep -u lain i3bar >/dev/null && break; sleep 2; done; pgrep -u lain i3bar >/dev/null", timeout=400)
+    expect("elogind knows the graphical session", loginctl + " list-sessions --no-legend | grep -q 'lain.*seat0'")
+    expect("the session has a runtime directory", "test -d /run/user/$(id -u)")
+    time.sleep(45)
+    shot("vm-session.png")
+    if fails:
+        sudo = "echo lain | sudo -S -p '' "
+        for c in ("tail -n 40 /var/log/sddm.log", "tail -n 30 /var/log/rc/sddm.log",
+                  "sh -c 'tail -n 25 /var/lib/sddm/.local/share/sddm/*.log'",
+                  "sh -c 'grep -E \"EE|WW|modeset|VT\" /var/log/Xorg.0.log /var/lib/sddm/.local/share/xorg/*.log | tail -n 30'",
+                  "sh -c 'ps -eo pid,tty,user,args | grep -E \"[s]ddm|[X]org|[i]3|[e]logind\"; fgconsole'",
+                  loginctl + " list-sessions"):
+            rc, out = vm.run(sudo + c, 60)
+            print("### %s\n%s" % (c, out), flush=True)
+
+
+if __name__ == "__main__":
+    main()

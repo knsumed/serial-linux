@@ -1,5 +1,5 @@
 Name:           serial-openrc-layer
-Version:        0.1.0
+Version:        0.3.0
 Release:        1%{?dist}
 Summary:        Makes a Fedora system boot and manage services with OpenRC
 
@@ -10,6 +10,8 @@ BuildArch:      noarch
 
 Requires:       openrc
 Requires:       util-linux
+# OpenRC's hostname service calls it
+Requires:       hostname
 Requires:       /usr/bin/awk
 Requires:       /usr/bin/systemd-tmpfiles
 Requires:       dbus-daemon
@@ -42,6 +44,8 @@ install -m 755 bin/systemctl %{buildroot}%{_libexecdir}/serial-openrc/systemctl
 install -m 755 init.d/* %{buildroot}%{_sysconfdir}/init.d/
 install -m 644 share/unit2rc.skip %{buildroot}%{_prefix}/lib/serial-openrc/
 cp -a quirks %{buildroot}%{_prefix}/lib/serial-openrc/
+install -d %{buildroot}%{_prefix}/lib/dracut/modules.d
+cp -a dracut/99serial-openrc %{buildroot}%{_prefix}/lib/dracut/modules.d/
 
 %post
 %{_bindir}/serial-openrc-divert apply || :
@@ -49,6 +53,9 @@ if [ "$1" -eq 1 ]; then
     for s in tmpfiles-dev udev udev-trigger udev-settle; do rc-update -q add $s sysinit || :; done
     for s in machine-id tmpfiles-setup; do rc-update -q add $s boot || :; done
     rc-update -q add dbus default || :
+    # netmount needs a service providing "net" and fails the boot report
+    # without one. Whoever sets up network filesystems adds it back.
+    rc-update -q del netmount default || :
     for t in 1 2 3 4 5 6; do
         ln -sf agetty %{_sysconfdir}/init.d/agetty.tty$t
         rc-update -q add agetty.tty$t default || :
@@ -57,16 +64,25 @@ fi >/dev/null 2>&1
 # Translate what is already installed and carry over what was enabled.
 %{_bindir}/serial-rc-sync --adopt >/dev/null 2>&1 || :
 
+%posttrans
+# An initramfs built before this package was installed cannot hand over to
+# OpenRC (see the dracut module). Rebuild the ones that exist.
+if [ -x %{_bindir}/dracut ] && ls /boot/initramfs-*.img >/dev/null 2>&1 && \
+   ! lsinitrd -f etc/systemd/system/initrd-switch-root.service.d/10-openrc.conf \
+       "$(ls /boot/initramfs-*.img | head -1)" 2>/dev/null | grep -q openrc; then
+    dracut -f --regenerate-all >/dev/null 2>&1 || :
+fi
+
 %preun
 if [ "$1" -eq 0 ]; then
     %{_bindir}/serial-openrc-divert restore || :
 fi
 
 # systemd puts its own systemctl and init back on every install or update.
-%triggerin -- systemd
+%triggerin -- systemd, systemd-pam, elogind
 %{_bindir}/serial-openrc-divert apply || :
 
-%triggerpostun -- systemd
+%triggerpostun -- systemd, systemd-pam
 %{_bindir}/serial-openrc-divert apply || :
 
 # Any package that adds, changes or removes a unit.
@@ -84,6 +100,7 @@ fi
 %{_libexecdir}/serial-openrc
 %{_prefix}/lib/serial-openrc
 %dir %{_sysconfdir}/serial-openrc
+%{_prefix}/lib/dracut/modules.d/99serial-openrc
 %{_sysconfdir}/init.d/dbus
 %{_sysconfdir}/init.d/machine-id
 %{_sysconfdir}/init.d/udev
@@ -93,5 +110,12 @@ fi
 %{_sysconfdir}/init.d/tmpfiles-setup
 
 %changelog
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.3.0-1
+- dracut module: the initramfs keeps the real systemctl and hands over to openrc-init
+
+* Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.2.0-1
+- Route pam_systemd.so to elogind when it is installed
+- Make sddm ask for the bus and the login manager
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.1.0-1
 - Initial package

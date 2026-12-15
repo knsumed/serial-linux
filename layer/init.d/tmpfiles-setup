@@ -10,7 +10,11 @@ depend() {
 
 start() {
 	ebegin "Setting up tmpfiles.d entries"
-	systemd-tmpfiles --create --remove --boot --exclude-prefix=/dev
+	# /run/nologin is left out: systemd creates it here and removes it with
+	# systemd-user-sessions.service once the boot is far enough. Nothing
+	# would remove it here, and pam_nologin would then refuse every user.
+	systemd-tmpfiles --create --remove --boot --exclude-prefix=/dev \
+		--exclude-prefix=/run/nologin
 	# systemd-tmpfiles exits non-zero on entries it had to skip, as it does
 	# under systemd, where that is not fatal either
 	eend 0

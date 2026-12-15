@@ -53,8 +53,8 @@
 
     <h2>What does not work</h2>
     <ul>
-      <li>systemd timers, socket activation and per-user services. PipeWire and scheduled jobs need
-        another way to start.</li>
+      <li>systemd timers and socket activation. Scheduled jobs need another way to start. Sound
+        (PipeWire) does work, through OpenRC's own per-user services; Bluetooth is untested on real hardware.</li>
       <li>The journal. <code>journalctl</code> has nothing to show; logs are plain files.</li>
       <li>The sandboxing options of systemd units are dropped, so services run with fewer restrictions
         than on Fedora.</li>

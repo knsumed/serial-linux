@@ -232,7 +232,11 @@ def sound(vm, expect):
     expect("PipeWire answers", "wpctl status | grep -q PipeWire", timeout=60)
     expect("PulseAudio clients get PipeWire", "pactl info | grep -q 'Server Name: PulseAudio (on PipeWire'", timeout=60)
     expect("the sound card is an output", "wpctl status | sed -n '/Sinks:/,/Sources:/p' | grep -qi 'audio\\|analog\\|hda'", timeout=60)
-    expect("bluetooth service is running", "rc-service bluetooth status >/dev/null")
+    # The VM has no controller, so nothing loads the module and the unit's
+    # ConditionPathIsDirectory=/sys/class/bluetooth skips the daemon at boot.
+    expect("bluetooth starts once the kernel module is there",
+           "modprobe bluetooth && rc-service bluetooth restart >/dev/null && sleep 5 && pgrep -x bluetoothd >/dev/null",
+           timeout=90)
     expect("BlueZ is on the system bus",
            "dbus-send --system --print-reply --dest=org.freedesktop.DBus /org/freedesktop/DBus "
            "org.freedesktop.DBus.NameHasOwner string:org.bluez | grep -q 'boolean true'")

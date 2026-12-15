@@ -86,8 +86,19 @@ Add local patterns to `/etc/serial-openrc/unit2rc.skip`.
   permanently instead when its preset enables the socket. Timers
   (`fstrim.timer`, `dnf-makecache.timer`, `logrotate.timer`) do not fire
   yet; they need a cron bridge.
-- **No user services** (`systemctl --user`). PipeWire and desktop session
-  services need another way to start.
+- **`systemctl --user` units are not translated.** Sound is handled by
+  hand-written OpenRC user services instead (`/etc/user/init.d/pipewire`,
+  `wireplumber`, `pipewire-pulse`), enabled for new users through
+  `/etc/skel/.config/rc/runlevels/default` and started at login by
+  `pam_openrc` (added to the `custom/serial` authselect profile). Checked
+  in the VM: `wpctl status` answers, `pactl info` reports PulseAudio on
+  PipeWire, the sound card shows up as an output. Other user units
+  (desktop portals and the like) still rely on D-Bus activation.
+- **Bluetooth is only half checked.** `bluetoothd` starts and takes
+  `org.bluez` once the `bluetooth` kernel module is loaded, but the VM has
+  no controller, so pairing and audio over Bluetooth are untested. The
+  unit is skipped at boot when `/sys/class/bluetooth` does not exist yet;
+  whether a real adapter's module is loaded early enough is unknown.
 - **polkit and elogind.** Fedora's polkit is built against libsystemd and
   has not been checked against elogind sessions yet. Desktop actions that
   ask polkit (mounting, network settings) may be refused.

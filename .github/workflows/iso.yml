@@ -1,0 +1,36 @@
+# Builds the packages and the live ISO, and publishes the ISO as a GitHub
+# pre-release. Started by hand: Actions -> ISO -> Run workflow.
+name: ISO
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version in the file name and the release tag (v + version)
+        default: 0.1-alpha
+permissions:
+  contents: write
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the packages
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src registry.fedoraproject.org/fedora:45 sh -ec '
+            dnf -y -q install rpm-build rpmdevtools meson gcc pam-devel libcap-devel audit-libs-devel \
+                libxcrypt-devel createrepo_c gawk findutils diffutils curl "dnf5-command(builddep)"
+            scripts/build-rpms.sh'
+      - name: Build the ISO
+        run: iso/build.sh "${{ inputs.version }}"
+      - name: Publish the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          cd out/iso
+          sum=$(cut -d' ' -f1 "serial-linux-$VERSION-x86_64.iso.sha256")
+          sed "s/@SHA256@/$sum/" ../../iso/release-notes.md > notes.md
+          gh release delete "v$VERSION" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "v$VERSION" --prerelease --target "$GITHUB_SHA" \
+              --title "Serial Linux $VERSION" --notes-file notes.md \
+              "serial-linux-$VERSION-x86_64.iso" "serial-linux-$VERSION-x86_64.iso.sha256"

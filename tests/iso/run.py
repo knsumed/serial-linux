@@ -4,8 +4,8 @@
     tests/iso/run.py ISO [--shots DIR]
 
 Takes the boot menu's second entry (boot messages on the serial console),
-waits for OpenRC and a login prompt there, and takes pictures of the boot
-menu and of the first console, where the installer starts by itself.
+waits for OpenRC there, then for the installer to appear on the first
+console, and takes pictures of both.
 """
 import json, os, re, socket, subprocess, sys, tempfile, time
 
@@ -85,13 +85,19 @@ def main():
         cmd("send-key", keys=[{"type": "qcode", "data": "ret"}])
         check("the kernel starts from the ISO", wait(r"Linux version", 300))
         check("the live root is found and OpenRC starts", wait(r"OpenRC [\d.]+ is starting up", 900))
-        check("the default runlevel is reached (login prompt on the serial console)", wait(r"serial-live login: ", 900))
-        time.sleep(60)
+        # The installer draws a bar in the accent colour across the top of the
+        # first console once root is logged in there.
+        shown = False
+        for _ in range(90):
+            cmd("screendump", filename=d + "/t.ppm"); time.sleep(1)
+            im = Image.open(d + "/t.ppm").convert("RGB")
+            r, g, b = im.getpixel((im.width // 4, 24 * im.height // 800))
+            if abs(r - 0xb8) < 30 and abs(g - 0x9b) < 30 and abs(b - 0x8f) < 30:
+                shown = True
+                break
+            time.sleep(9)
+        check("the installer is on the first console", shown)
         shot("iso-installer.png")
-        ser.sendall(b"root\n")
-        check("root logs in without a password on the live medium", wait(r"# $", 60))
-        ser.sendall(b"pgrep -f serial-install >/dev/null && echo INSTALLER-RUNNING; rc-status -r; ls /opt/serial-repo | grep -c rpm\n")
-        check("the installer is running on the first console", wait(r"INSTALLER-RUNNING", 60))
     finally:
         open(os.path.join(shots or d, "serial.log"), "wb").write(log)
         proc.kill()

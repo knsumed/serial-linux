@@ -31,7 +31,7 @@
 
     <div class="download">
       <a class="button" aria-disabled="true" role="link">Download the ISO</a>
-      <span class="muted">Not available yet. Version 1.0 “Present Day” is in development.</span>
+      <span class="muted">A first alpha image, for virtual machines only, is built and about to be published. Version 1.0 “Present Day” is in development.</span>
     </div>
 
     <h2>What you get</h2>
@@ -46,12 +46,14 @@
 
     <h2>Where it stands</h2>
     <ul class="status">
-      <li class="yes">Boots a real Fedora kernel under OpenRC in a virtual machine</li>
-      <li class="yes">Console login, graphical login screen, an i3 session</li>
+      <li class="yes">The live image boots to the installer in a virtual machine</li>
+      <li class="yes">The installer partitions the disk (btrfs), installs with dnf and sets up GRUB</li>
+      <li class="yes">An installed KDE Plasma system boots from GRUB to the desktop under OpenRC</li>
+      <li class="yes">Sound (PipeWire) works; every enabled service is checked one by one</li>
       <li class="yes">Installing a package gives a working OpenRC service</li>
-      <li class="no">The installer shows its menu but does not install yet</li>
-      <li class="no">KDE Plasma and the other desktops are not tested yet</li>
-      <li class="no">No ISO, no real hardware, x86_64 only so far</li>
+      <li class="no">Never run on real hardware; UEFI boot is not tested</li>
+      <li class="no">An installation started from the image itself has not been run from start to finish</li>
+      <li class="no">Scheduled jobs (systemd timers) do not run; x86_64 only so far</li>
     </ul>
     <p><a href="openrc.html">How OpenRC was put on Fedora →</a></p>
       </main>

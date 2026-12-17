@@ -32,9 +32,9 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           cd out/iso
-          sum=$(cut -d' ' -f1 "serial-linux-$VERSION-x86_64.iso.sha256")
+          sum=$(cut -d' ' -f1 "serial-linux-$VERSION.iso.sha256")
           sed "s/@SHA256@/$sum/" ../../iso/release-notes.md > notes.md
           gh release delete "v$VERSION" --yes --cleanup-tag 2>/dev/null || true
           gh release create "v$VERSION" --prerelease --target "$GITHUB_SHA" \
               --title "Serial Linux $VERSION" --notes-file notes.md \
-              "serial-linux-$VERSION-x86_64.iso" "serial-linux-$VERSION-x86_64.iso.sha256"
+              "serial-linux-$VERSION.iso" "serial-linux-$VERSION.iso.sha256"

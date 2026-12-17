@@ -39,7 +39,7 @@ class VM:
         cmd = [
             "qemu-system-x86_64", "-accel", accel, "-cpu", "SandyBridge", "-smp", "4", "-m", mem,
             *boot,
-            "-display", "none", "-vga", "std", "-nic", "none",
+            "-display", "none", "-vga", os.environ.get("VM_VGA", "std"), "-nic", "none",
             "-audiodev", "none,id=snd", "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd",
             "-serial", "unix:%s,server=on,wait=off" % self.ser_path,
             "-qmp", "unix:%s,server=on,wait=off" % self.qmp_path,

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build out/iso/serial-linux-VERSION-x86_64.iso: a live medium that boots to
+# Build out/iso/serial-linux-VERSION.iso: a live medium that boots to
 # the installer on the console (BIOS and UEFI, no Secure Boot).
 # Needs docker only, and the packages in out/repo (scripts/build-rpms.sh).
 #
@@ -69,8 +69,8 @@ menuentry "Install Serial Linux $VERSION (show boot messages, serial console)" {
     initrd /boot/initramfs.img
 }
 CFG
-    grub2-mkrescue -o "/src/out/iso/serial-linux-$VERSION-x86_64.iso" /work/iso -- -volid "$LABEL" >/dev/null 2>&1
-    cd /src/out/iso && sha256sum "serial-linux-$VERSION-x86_64.iso" > "serial-linux-$VERSION-x86_64.iso.sha256"
+    grub2-mkrescue -o "/src/out/iso/serial-linux-$VERSION.iso" /work/iso -- -volid "$LABEL" >/dev/null 2>&1
+    cd /src/out/iso && sha256sum "serial-linux-$VERSION.iso" > "serial-linux-$VERSION.iso.sha256"
 '
 docker rm "$id" >/dev/null
 ls -lh "$out"/*.iso

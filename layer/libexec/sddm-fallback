@@ -2,15 +2,46 @@
 # Started by /etc/init.d/sddm. If the login screen has not shown after
 # $1 seconds (no usable graphics driver, crashing greeter), stop sddm and
 # give tty1 back to a text login instead of leaving a frozen screen.
-sleep "${1:-90}"
-for p in /proc/[0-9]*; do
-	read -r comm < "$p/comm" 2>/dev/null || continue
-	case $comm in sddm-greeter*) exit 0 ;; esac   # the login screen is up
-done
-# or someone is already logged in on the graphical seat
+#
+# A slow machine is not a broken one: while sddm's helper or a display
+# server is still alive the login screen is on its way, so this waits on
+# (up to $2 seconds in all) before giving up.
+first=${1:-120}
+limit=${2:-600}
 lc=$(command -v loginctl || echo /usr/libexec/elogind-tools/loginctl)
-"$lc" list-sessions --no-legend 2>/dev/null | awk '$4 == "seat0" && $3 != "sddm" { f = 1 } END { exit !f }' && exit 0
-rc-service sddm status >/dev/null 2>&1 || exit 0   # stopped on purpose meanwhile
+
+# 0: the login screen is up or someone is logged in on the graphical seat
+# 1: something is still starting   2: nothing graphical is running
+state() {
+	starting=
+	for p in /proc/[0-9]*; do
+		read -r comm < "$p/comm" 2>/dev/null || continue
+		case $comm in
+			sddm-greeter*) return 0 ;;
+			sddm-helper*|kwin_wayland*|Xorg|Xwayland) starting=1 ;;
+		esac
+	done
+	"$lc" list-sessions --no-legend 2>/dev/null |
+		awk '$4 == "seat0" && $3 != "sddm" { f = 1 } END { exit !f }' && return 0
+	[ -n "$starting" ] && return 1
+	return 2
+}
+
+sleep "$first"
+waited=$first
+idle=0
+while :; do
+	rc-service sddm status >/dev/null 2>&1 || exit 0   # stopped on purpose meanwhile
+	state
+	case $? in
+		0) exit 0 ;;
+		1) idle=0; [ "$waited" -ge "$limit" ] && break ;;
+		2) idle=$((idle + 1)); [ "$idle" -ge 3 ] && break ;;   # not just a restart
+	esac
+	sleep 10
+	waited=$((waited + 10))
+done
+
 rc-service sddm stop
 chvt 1 2>/dev/null
 printf '\n\033[1mThe graphical login screen did not start.\033[0m\n%s\n%s\n\n' \

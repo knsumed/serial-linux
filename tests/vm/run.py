@@ -246,9 +246,12 @@ def checks(vm, a):
 
     print("--- shutdown")
     if a.graphical:
-        # what Plasma's "Shut Down" does: ask logind, from the active session
-        # (the console login on that tty; the serial one is on no seat)
-        vm.type("/usr/libexec/elogind-tools/loginctl poweroff\n")
+        # what Plasma's "Shut Down" does: logind's PowerOff over D-Bus, from
+        # the active session (the console login on that tty; the serial one
+        # is on no seat). The call is put in a script: type() has no shift.
+        vm.run("printf '%s\\n' 'dbus-send --system --print-reply --dest=org.freedesktop.login1 "
+               "/org/freedesktop/login1 org.freedesktop.login1.Manager.PowerOff boolean:true' > /tmp/plasma-poweroff", 30)
+        vm.type("sh /tmp/plasma-poweroff\n")
     else:
         vm.send("echo lain | sudo -S -p '' poweroff\n")
     try:

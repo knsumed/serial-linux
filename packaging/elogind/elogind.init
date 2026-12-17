@@ -6,6 +6,13 @@ description="Login and seat manager"
 supervisor=supervise-daemon
 command=/usr/libexec/elogind
 pidfile=/run/elogind.supervisor.pid
+# elogind logs to syslog, which a minimal install may not run: keep a file.
+output_log=/var/log/rc/elogind.log
+error_log=/var/log/rc/elogind.log
+export SYSTEMD_LOG_TARGET=console
+# give up after five crashes a minute instead of looping silently
+respawn_max=5
+respawn_period=60
 
 depend() {
 	need dbus
@@ -18,4 +25,5 @@ depend() {
 start_pre() {
 	# elogind needs its own named cgroup hierarchy or the unified one
 	checkpath -d -m 0755 /run/systemd
+	checkpath -d -m 0755 /var/log/rc
 }

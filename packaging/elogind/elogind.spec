@@ -1,6 +1,6 @@
 Name:           elogind
 Version:        255.27
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        The systemd login manager, standalone
 
 License:        LGPL-2.1-or-later AND GPL-2.0-or-later
@@ -133,5 +133,8 @@ fi
 %{_libdir}/pkgconfig/libelogind.pc
 
 %changelog
+* Thu Dec 17 2026 Serial Linux <noreply@serial-linux.invalid> - 255.27-2
+- Log to /var/log/rc/elogind.log; stop respawning after five crashes a minute
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 255.27-1
 - Initial package for Serial Linux (Fedora 45)

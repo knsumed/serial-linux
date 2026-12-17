@@ -39,7 +39,7 @@ class VM:
         cmd = [
             "qemu-system-x86_64", "-accel", accel, "-cpu", "SandyBridge", "-smp", "4", "-m", mem,
             *boot,
-            "-display", "none", "-vga", os.environ.get("VM_VGA", "std"), "-nic", "none",
+            "-display", "none", "-vga", os.environ.get("VM_VGA", "std"), "-nic", "user,model=virtio-net-pci",
             "-audiodev", "none,id=snd", "-device", "intel-hda", "-device", "hda-duplex,audiodev=snd",
             "-serial", "unix:%s,server=on,wait=off" % self.ser_path,
             "-qmp", "unix:%s,server=on,wait=off" % self.qmp_path,
@@ -211,8 +211,14 @@ def checks(vm, a):
     expect("hostnamed answers on the bus (System Settings)",
            "dbus-send --system --print-reply=literal --dest=org.freedesktop.hostname1 /org/freedesktop/hostname1 "
            "org.freedesktop.DBus.Properties.Get string:org.freedesktop.hostname1 string:StaticHostname | grep -q serial")
-    expect("timedated knows the time zone", "timedatectl show -p Timezone --value", "Europe/Paris")
-    expect("localed knows the keymap", "localectl status | grep -q 'Keymap'")
+    # timedatectl and localectl refuse to run without systemd; the daemons
+    # behind them (what System Settings talks to) are asked directly.
+    expect("timedated knows the time zone (System Settings)",
+           "dbus-send --system --print-reply=literal --dest=org.freedesktop.timedate1 /org/freedesktop/timedate1 "
+           "org.freedesktop.DBus.Properties.Get string:org.freedesktop.timedate1 string:Timezone | grep -q Europe/Paris")
+    expect("localed answers on the bus (System Settings)",
+           "dbus-send --system --print-reply=literal --dest=org.freedesktop.locale1 /org/freedesktop/locale1 "
+           "org.freedesktop.DBus.Properties.Get string:org.freedesktop.locale1 string:Locale | grep -q LANG")
     expect("sudo works for wheel", "echo lain | sudo -S -p '' id -u", "0")
 
     if a.graphical:

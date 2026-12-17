@@ -30,14 +30,31 @@
       layer makes Fedora's packages work with it without being rebuilt.</p>
 
     <div class="download">
-      <a class="button" href="https://github.com/knsumed/serial-linux/releases/download/v0.1-alpha/serial-linux-0.1-alpha-x86_64.iso">Download the ISO</a>
-      <span class="muted">0.1 alpha, x86_64, about 700 MB ·
-        <a href="https://sourceforge.net/projects/serial-linux/files/v0.1-alpha/serial-linux-0.1-alpha-x86_64.iso/download">mirror (SourceForge)</a> ·
-        <a href="https://github.com/knsumed/serial-linux/releases/download/v0.1-alpha/serial-linux-0.1-alpha-x86_64.iso.sha256">SHA-256</a> ·
-        <a href="https://github.com/knsumed/serial-linux/releases/tag/v0.1-alpha">release notes</a></span>
+      <a class="button" id="dl-iso" href="https://github.com/knsumed/serial-linux/releases/tag/v0.1-alpha">Download the ISO</a>
+      <span class="muted"><span id="dl-version">0.1 alpha</span>, x86_64, about 700 MB ·
+        <a href="https://sourceforge.net/projects/serial-linux/files/">mirror (SourceForge)</a> ·
+        <a id="dl-sha" href="https://github.com/knsumed/serial-linux/releases/tag/v0.1-alpha">SHA-256</a> ·
+        <a id="dl-notes" href="https://github.com/knsumed/serial-linux/releases/tag/v0.1-alpha">release notes</a></span>
     </div>
-    <p class="muted"><strong>For virtual machines only.</strong> This first image has never been run on a real
-      computer, and the installer erases the whole disk you select. It boots on BIOS or UEFI with Secure Boot
+    <script>
+      // The newest release's files, whatever the ISO is called (serial-linux-VERSION.iso).
+      // Without JavaScript or the API the links above lead to the release page.
+      fetch("https://api.github.com/repos/knsumed/serial-linux/releases?per_page=5")
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (rels) {
+          var rel = rels.filter(function (x) { return !x.draft; })[0];
+          if (!rel) return;
+          rel.assets.forEach(function (a) {
+            if (/\.iso$/.test(a.name)) document.getElementById("dl-iso").href = a.browser_download_url;
+            if (/\.iso\.sha256$/.test(a.name)) document.getElementById("dl-sha").href = a.browser_download_url;
+          });
+          document.getElementById("dl-notes").href = rel.html_url;
+          document.getElementById("dl-version").textContent = rel.tag_name.replace(/^v/, "").replace("-", " ");
+        })
+        .catch(function () {});
+    </script>
+    <p class="muted"><strong>Alpha.</strong> Try it in a virtual machine or on a spare computer: it has run on one
+      real laptop so far, and the installer erases the whole disk you select. It boots on BIOS or UEFI with Secure Boot
       off, and needs a network connection: packages are downloaded during the installation.
       Version 1.0 “Present Day” is in development.</p>
 

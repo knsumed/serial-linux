@@ -326,6 +326,9 @@ def graphical(vm, expect, shot):
            timeout=tries * 2 + 100)
     expect("elogind knows the graphical session", loginctl + " list-sessions --no-legend | grep -q 'lain.*seat0'")
     expect("the session has a runtime directory", "test -d /run/user/$(id -u)")
+    expect("a font draws the braille fastfetch logo", "fc-list ':charset=2800' family | grep -q .")
+    expect("power profiles answer (Plasma battery applet)",
+           "command -v powerprofilesctl >/dev/null || exit 0; powerprofilesctl get")
     time.sleep(240 if rc == 0 else 45)
     shot("vm-session.png")
     sound(vm, expect)

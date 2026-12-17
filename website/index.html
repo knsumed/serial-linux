@@ -53,14 +53,13 @@
 
     <h2>Where it stands</h2>
     <ul class="status">
-      <li class="yes">The live image boots to the installer in a virtual machine</li>
-      <li class="yes">The installer partitions the disk (btrfs), installs with dnf and sets up GRUB</li>
-      <li class="yes">An installed KDE Plasma system boots from GRUB to the desktop under OpenRC</li>
-      <li class="yes">Sound (PipeWire) works; every enabled service is checked one by one</li>
-      <li class="yes">Installing a package gives a working OpenRC service</li>
-      <li class="no">Never run on real hardware; UEFI boot is not tested</li>
-      <li class="no">An installation started from the image itself has not been run from start to finish</li>
-      <li class="no">Scheduled jobs (systemd timers) do not run; x86_64 only so far</li>
+      <li class="yes">The live image boots to the installer in a virtual machine, with BIOS and with UEFI</li>
+      <li class="yes">An installation started from the image runs from start to finish and the installed system boots (BIOS and UEFI)</li>
+      <li class="yes">An installed KDE Plasma system boots to the login screen and the desktop under OpenRC</li>
+      <li class="yes">Sound (PipeWire) and Bluetooth work; every enabled service is checked one by one</li>
+      <li class="yes">No systemd process runs; packages that need systemd (systemd-resolved, systemd-networkd) are kept out</li>
+      <li class="no">Never run on real hardware; Secure Boot is not supported</li>
+      <li class="no">No power profiles in Plasma yet; scheduled jobs (systemd timers) do not run; x86_64 only so far</li>
     </ul>
     <p><a href="openrc.html">How OpenRC was put on Fedora →</a></p>
       </main>

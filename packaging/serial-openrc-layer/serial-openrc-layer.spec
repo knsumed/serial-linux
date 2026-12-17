@@ -43,6 +43,7 @@ install -d %{buildroot}%{_bindir} %{buildroot}%{_libexecdir}/serial-openrc \
     %{buildroot}%{_sysconfdir}/serial-openrc
 install -m 755 bin/serial-unit2rc bin/serial-rc-sync bin/serial-openrc-divert bin/serial-openrc-pam bin/lain %{buildroot}%{_bindir}/
 install -m 755 bin/systemctl %{buildroot}%{_libexecdir}/serial-openrc/systemctl
+install -m 755 libexec/sddm-fallback %{buildroot}%{_libexecdir}/serial-openrc/sddm-fallback
 # udevadm is the udev daemon when called under a name ending in "udevd"
 ln -s %{_bindir}/udevadm %{buildroot}%{_libexecdir}/serial-openrc/udevd
 install -m 755 init.d/* %{buildroot}%{_sysconfdir}/init.d/
@@ -137,6 +138,10 @@ fi
 - Translated services that run as their own user (sssd-kcm) get a log file
   they can write; they failed with "Permission denied" before
 - dnf keeps out systemd-resolved and systemd-networkd, which need systemd
+- sddm waits for the real graphics driver instead of starting on the
+  firmware framebuffer, which goes black when the driver takes over
+- If no login screen or session is up two minutes after sddm started,
+  tty1 gets a text login with a note on where the logs are
 
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.2-1
 - udev runs under the name "udevd", no systemd in the process list

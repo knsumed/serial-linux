@@ -1,0 +1,19 @@
+#!/bin/sh
+# Started by /etc/init.d/sddm. If the login screen has not shown after
+# $1 seconds (no usable graphics driver, crashing greeter), stop sddm and
+# give tty1 back to a text login instead of leaving a frozen screen.
+sleep "${1:-90}"
+for p in /proc/[0-9]*; do
+	read -r comm < "$p/comm" 2>/dev/null || continue
+	case $comm in sddm-greeter*) exit 0 ;; esac   # the login screen is up
+done
+# or someone is already logged in on the graphical seat
+lc=$(command -v loginctl || echo /usr/libexec/elogind-tools/loginctl)
+"$lc" list-sessions --no-legend 2>/dev/null | awk '$4 == "seat0" && $3 != "sddm" { f = 1 } END { exit !f }' && exit 0
+rc-service sddm status >/dev/null 2>&1 || exit 0   # stopped on purpose meanwhile
+rc-service sddm stop
+chvt 1 2>/dev/null
+printf '\n\033[1mThe graphical login screen did not start.\033[0m\n%s\n%s\n\n' \
+	"Log in here. Logs: /var/log/rc/sddm.log and /var/log/sddm.log" \
+	"Try again with: sudo rc-service sddm start" > /dev/tty1
+rc-service agetty.tty1 start

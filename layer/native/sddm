@@ -12,6 +12,10 @@ output_log=/var/log/rc/sddm.log
 error_log=/var/log/rc/sddm.log
 retry="TERM/30/KILL/5"
 
+# Seconds to wait for the graphics driver, and for the login screen to show.
+: "${SDDM_GPU_WAIT:=20}"
+: "${SDDM_FALLBACK_AFTER:=120}"
+
 depend() {
 	need localmount dbus elogind
 	# on Xorg sddm takes the first free console, so every getty goes first
@@ -19,7 +23,31 @@ depend() {
 	provide display-manager
 }
 
+# True once a DRM card is driven by a real graphics driver. Until then the
+# only card may be the firmware framebuffer (simpledrm), which the real
+# driver replaces a moment later: a login screen started on it goes black.
+gpu_ready() {
+	for c in /sys/class/drm/card[0-9]*; do
+		case ${c##*/} in *-*) continue ;; esac
+		[ -e "$c/device/driver" ] || continue
+		drv=$(basename "$(readlink "$c/device/driver")")
+		case $drv in simple-framebuffer|simpledrm|efi-framebuffer|vesa-framebuffer) ;; *) return 0 ;; esac
+	done
+	return 1
+}
+
 start_pre() {
 	checkpath -d -m 0755 /var/log/rc
 	if [ -r /etc/sysconfig/sddm ]; then set -a; . /etc/sysconfig/sddm; set +a; fi
+	i=0
+	while ! gpu_ready && [ "$i" -lt $((SDDM_GPU_WAIT * 2)) ]; do
+		[ "$i" = 0 ] && einfo "Waiting for the graphics driver"
+		sleep 0.5; i=$((i + 1))
+	done
+}
+
+start_post() {
+	# text login on tty1 if the login screen never shows
+	setsid -f /usr/libexec/serial-openrc/sddm-fallback "$SDDM_FALLBACK_AFTER" </dev/null >/dev/null 2>&1
+	return 0
 }

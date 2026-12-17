@@ -43,6 +43,13 @@ GRAPHICS = {
 # PID 1. Installs are made without them, and the ones worth having are named
 # here instead.
 EXTRAS = ["nano", "usbutils", "ntfs-3g", "exfatprogs"]
+# linux-firmware only recommends these; without them real graphics cards,
+# Wi-Fi and laptop sound get no firmware (virtual machines never notice).
+FIRMWARE = """amd-gpu-firmware intel-gpu-firmware nvidia-gpu-firmware amd-ucode-firmware microcode_ctl
+    alsa-sof-firmware intel-audio-firmware cirrus-audio-firmware intel-vsc-firmware
+    iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlwifi-dvm-firmware iwlbluetooth-firmware
+    atheros-firmware brcmfmac-firmware mediatek-firmware mt7xxx-firmware realtek-firmware
+    nxpwireless-firmware qcom-wwan-firmware tiwilink-firmware""".split()
 DESKTOP_EXTRAS = ["upower", "switcheroo-control", "cups-browsed", "ipp-usb",
                   "pipewire-jack-audio-connection-kit", "gstreamer1-plugin-libav", "hunspell-en"]
 KDE_EXTRAS = ["breeze-gtk-gtk3", "plasma-discover-flatpak", "kf6-sonnet-hunspell", "dolphin-plugins"]
@@ -174,7 +181,7 @@ def pseudo(mount):
 
 def install_packages(cfg, firmware):
     de = desktop(cfg["desktop"])
-    pkgs = BASE + (EFI if firmware == "efi" else BIOS) + GRAPHICS.get(cfg["graphics"], GRAPHICS["auto"]) + EXTRAS
+    pkgs = BASE + (EFI if firmware == "efi" else BIOS) + GRAPHICS.get(cfg["graphics"], GRAPHICS["auto"]) + EXTRAS + FIRMWARE
     if de["packages"]:
         pkgs += de["packages"] + ["sddm", "serial-branding-sddm"] + DESKTOP_EXTRAS
     if cfg["desktop"] == "kde":

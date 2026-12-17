@@ -205,6 +205,9 @@ def checks(vm, a):
     expect("dbus is running", "rc-service dbus status >/dev/null")
     expect("root filesystem is mounted read-write", "findmnt -no OPTIONS / | grep -qw rw")
     expect("hostname is set", "hostname", "serial")
+    expect("NetworkManager has a connection",
+           "for i in $(seq 30); do nmcli -t -f STATE general | grep -q '^connected' && break; sleep 2; done; nmcli -t -f STATE general | grep -q '^connected'",
+           timeout=100)
     expect("sudo works for wheel", "echo lain | sudo -S -p '' id -u", "0")
 
     if a.graphical:
@@ -227,6 +230,9 @@ def checks(vm, a):
     time.sleep(15)
     shot("vm-tty-session.png")
 
+    if os.environ.get("VM_DIAG"):
+        diag(vm)
+
     print("--- shutdown")
     vm.send("echo lain | sudo -S -p '' poweroff\n")
     try:
@@ -234,6 +240,19 @@ def checks(vm, a):
         ok("poweroff turns the machine off")
     except subprocess.TimeoutExpired:
         no("poweroff did not turn the machine off")
+
+
+def diag(vm):
+    """VM_DIAG=1: dump what usually hides bugs (not checks, just output)."""
+    print("--- diagnostics")
+    sudo = "echo lain | sudo -S -p '' "
+    for c in ("sh -c 'for f in /var/log/rc/*.log; do e=$(grep -aiE \"error|fail|denied|cannot|not found|segfault\" $f | sort | uniq -c | sort -rn | head -5); [ -n \"$e\" ] && printf \"== %s\\n%s\\n\" $f \"$e\"; done'",
+              "sh -c 'dmesg --level=err,warn | grep -vE \"ACPI|PCI|e820|x86/|Spectre|MDS|TAA|MMIO|RETBleed\" | tail -40'",
+              "sh -c 'rc-status -a 2>/dev/null | grep -vE \"started|Runlevel|^ *$\"'",
+              "sh -c 'ls /run/openrc/user/*/ 2>/dev/null; for d in /run/openrc/user/*; do XDG_RUNTIME_DIR=/run/user/1000 su lain -c \"rc-status --user 2>&1\" | head -30; done'",
+              "sh -c 'tail -n 80 /root/journal.log 2>/dev/null | grep -aiE \"error|fail|warn|denied|cannot\" | cut -c1-300 | sort | uniq -c | sort -rn | head -40'"):
+        rc, out = vm.run(sudo + c, 120)
+        print("### %s\n%s" % (c, out), flush=True)
 
 
 SERVICES_CHECK = r"""

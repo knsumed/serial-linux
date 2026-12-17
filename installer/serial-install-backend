@@ -42,7 +42,10 @@ GRAPHICS = {
 # them systemd-resolved, systemd-networkd and sssd, which need systemd as
 # PID 1. Installs are made without them, and the ones worth having are named
 # here instead.
-EXTRAS = ["nano", "usbutils", "ntfs-3g", "exfatprogs"]
+EXTRAS = ["nano", "usbutils", "ntfs-3g", "exfatprogs",
+          # a usable shell: completion, diff, clear/tput, man pages, "python"
+          "bash-completion", "diffutils", "ncurses", "groff-base", "python-unversioned-command",
+          "lm_sensors"]
 # linux-firmware only recommends these; without them real graphics cards,
 # Wi-Fi and laptop sound get no firmware (virtual machines never notice).
 FIRMWARE = """amd-gpu-firmware intel-gpu-firmware nvidia-gpu-firmware amd-ucode-firmware microcode_ctl
@@ -53,8 +56,15 @@ FIRMWARE = """amd-gpu-firmware intel-gpu-firmware nvidia-gpu-firmware amd-ucode-
 DESKTOP_EXTRAS = ["upower", "switcheroo-control", "cups-browsed", "ipp-usb",
                   "pipewire-jack-audio-connection-kit", "gstreamer1-plugin-libav", "hunspell-en",
                   "google-noto-sans-symbols-2-fonts",  # braille glyphs: the fastfetch logo
-                  "power-profiles-daemon"]  # power profiles in Plasma (tuned-ppd needs systemd)
-KDE_EXTRAS = ["breeze-gtk-gtk3", "plasma-discover-flatpak", "kf6-sonnet-hunspell", "dolphin-plugins"]
+                  "power-profiles-daemon",  # power profiles in Plasma (tuned-ppd needs systemd)
+                  "libcanberra-backend-pulse", "libcanberra-gtk3",  # event and notification sounds
+                  "gstreamer1-plugin-openh264", "pipewire-plugin-libcamera",  # H.264, laptop webcams
+                  "intel-vpl-gpu-rt", "media-player-info", "usbmuxd",  # Intel video decode, phones
+                  "cups-filters-driverless", "xsettingsd", "google-noto-serif-fonts",
+                  "parted", "ntfsprogs", "xfsprogs", "udftools", "unar"]  # disks and archives
+KDE_EXTRAS = ["breeze-gtk-gtk3", "plasma-discover-flatpak", "kf6-sonnet-hunspell", "dolphin-plugins",
+              "qt6-qtimageformats", "qt6-qttranslations", "gstreamer1-plugins-good-qt6",
+              "vlc-plugin-ffmpeg", "vlc-plugin-pipewire", "vlc-plugins-video-out"]
 # never: they only work with systemd as PID 1 (also kept out by the layer's dnf config)
 NEVER = ["systemd-resolved", "systemd-networkd", "systemd-networkd-defaults"]
 BROWSERS = {"waterfox": "net.waterfox.waterfox", "helium": "net.imput.helium"}
@@ -209,7 +219,8 @@ def install_packages(cfg, firmware):
         # optional codec; when it is down it must not cost the whole install.
         # What was already downloaded is kept, so this is quick.
         say("dnf failed; trying once more without the OpenH264 repository")
-        run(*dnf, "--disablerepo=fedora-cisco-openh264", "install", *pkgs)
+        run(*dnf, "--disablerepo=fedora-cisco-openh264", "install",
+            *[p for p in pkgs if "openh264" not in p])
     return de, url
 
 

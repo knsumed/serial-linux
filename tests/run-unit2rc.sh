@@ -22,6 +22,7 @@ check forking forking.service
 check sshd-override sshd.service sshd-override.conf
 check tmpl-inst --name tmpl@abc.service tmpl@.service
 check dm dm.service
+check user-log user-log.service
 
 "$gen" empty.service >/dev/null 2>&1; rc=$?
 if [ "$rc" = 3 ]; then echo "ok   empty unit is skipped (exit 3)"; else echo "FAIL empty: exit $rc, wanted 3"; fail=1; fi

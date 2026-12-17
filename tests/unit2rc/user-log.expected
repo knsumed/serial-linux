@@ -1,0 +1,48 @@
+#!/usr/bin/openrc-run
+# serial-unit2rc:generated from user-log.service
+# This file is regenerated when the unit changes. To take it over, delete
+# the line above and edit freely: it will then be left alone.
+
+description='A daemon that runs as its own user'
+
+command='/usr/libexec/kcmd'
+command_args='--foreground'
+command_background=true
+pidfile='/run/user-log.pid'
+command_user='kcm:kcm'
+retry='TERM/90/KILL/5'
+output_log='/var/log/rc/user-log.log'
+error_log='/var/log/rc/user-log.log'
+
+depend() {
+	need localmount
+	after bootmisc
+	:
+}
+
+unit_env() {
+	:
+}
+
+unit_conditions() {
+	:
+}
+
+unit_mainpid() {
+	[ -n "${pidfile:-}" ] && cat "$pidfile" 2>/dev/null
+}
+
+start_pre() {
+	unit_env
+	checkpath -d -m 0755 /var/log/rc
+	checkpath -f -m 0640 -o 'kcm:kcm' '/var/log/rc/user-log.log'
+	:
+}
+
+start() {
+	if ! unit_conditions; then
+		ewarn "$RC_SVCNAME: start condition not met, skipping"
+		return 0
+	fi
+	default_start
+}

@@ -1,0 +1,7 @@
+[Unit]
+Description=A daemon that runs as its own user
+
+[Service]
+User=kcm
+Group=kcm
+ExecStart=/usr/libexec/kcmd --foreground

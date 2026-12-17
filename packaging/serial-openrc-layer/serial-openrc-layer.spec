@@ -1,5 +1,5 @@
 Name:           serial-openrc-layer
-Version:        0.5.2
+Version:        0.5.3
 Release:        1%{?dist}
 Summary:        Makes a Fedora system boot and manage services with OpenRC
 
@@ -130,6 +130,10 @@ fi
 %{_sysconfdir}/init.d/tmpfiles-setup
 
 %changelog
+* Thu Dec 17 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.3-1
+- Translated services that run as their own user (sssd-kcm) get a log file
+  they can write; they failed with "Permission denied" before
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.2-1
 - udev runs under the name "udevd", no systemd in the process list
 - Tools that need systemd as PID 1 (systemd-run, -analyze, -cgls, -cgtop,

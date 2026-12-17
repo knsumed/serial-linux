@@ -409,6 +409,9 @@ END {
     print "start_pre() {"
     print "\tunit_env"
     if (!oneshot) print "\tcheckpath -d -m 0755 /var/log/rc"
+    # the daemon opens its log after dropping to its user: hand it the file
+    if (!oneshot && user != "" && (so != "null" || se != "null"))
+        print "\tcheckpath -f -m 0640 -o " sq(user (group != "" ? ":" group : "")) " " sq("/var/log/rc/" name ".log")
     dirs("RuntimeDirectory", "/run", "RuntimeDirectoryMode")
     dirs("StateDirectory", "/var/lib", "StateDirectoryMode")
     dirs("CacheDirectory", "/var/cache", "CacheDirectoryMode")

@@ -43,7 +43,7 @@ GRAPHICS = {
 # PID 1. Installs are made without them, and the ones worth having are named
 # here instead.
 EXTRAS = ["nano", "usbutils", "ntfs-3g", "exfatprogs"]
-DESKTOP_EXTRAS = ["upower", "switcheroo-control", "tuned-ppd", "cups-browsed", "ipp-usb",
+DESKTOP_EXTRAS = ["upower", "switcheroo-control", "cups-browsed", "ipp-usb",
                   "pipewire-jack-audio-connection-kit", "gstreamer1-plugin-libav", "hunspell-en"]
 KDE_EXTRAS = ["breeze-gtk-gtk3", "plasma-discover-flatpak", "kf6-sonnet-hunspell", "dolphin-plugins"]
 # never: they only work with systemd as PID 1 (also kept out by the layer's dnf config)

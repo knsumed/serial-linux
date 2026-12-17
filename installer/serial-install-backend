@@ -51,7 +51,8 @@ FIRMWARE = """amd-gpu-firmware intel-gpu-firmware nvidia-gpu-firmware amd-ucode-
     atheros-firmware brcmfmac-firmware mediatek-firmware mt7xxx-firmware realtek-firmware
     nxpwireless-firmware qcom-wwan-firmware tiwilink-firmware""".split()
 DESKTOP_EXTRAS = ["upower", "switcheroo-control", "cups-browsed", "ipp-usb",
-                  "pipewire-jack-audio-connection-kit", "gstreamer1-plugin-libav", "hunspell-en"]
+                  "pipewire-jack-audio-connection-kit", "gstreamer1-plugin-libav", "hunspell-en",
+                  "dejavu-sans-fonts"]  # braille glyphs: the fastfetch logo
 KDE_EXTRAS = ["breeze-gtk-gtk3", "plasma-discover-flatpak", "kf6-sonnet-hunspell", "dolphin-plugins"]
 # never: they only work with systemd as PID 1 (also kept out by the layer's dnf config)
 NEVER = ["systemd-resolved", "systemd-networkd", "systemd-networkd-defaults"]

@@ -5,9 +5,9 @@
 #
 # A slow machine is not a broken one: while sddm's helper or a display
 # server is still alive the login screen is on its way, so this waits on
-# (up to $2 seconds in all) before giving up.
+# (up to $2 seconds in all, 300 by default) before giving up.
 first=${1:-120}
-limit=${2:-600}
+limit=${2:-300}
 lc=$(command -v loginctl || echo /usr/libexec/elogind-tools/loginctl)
 
 # 0: the login screen is up or someone is logged in on the graphical seat
@@ -43,8 +43,11 @@ while :; do
 done
 
 rc-service sddm stop
-chvt 1 2>/dev/null
-printf '\n\033[1mThe graphical login screen did not start.\033[0m\n%s\n%s\n\n' \
-	"Log in here. Logs: /var/log/rc/sddm.log and /var/log/sddm.log" \
-	"Try again with: sudo rc-service sddm start" > /dev/tty1
+# agetty clears the screen: the note goes in the banner it shows
+mkdir -p /run/serial-linux
+printf '%s\n%s\n%s\n\n' \
+	"The graphical login screen did not start. Log in here." \
+	"Logs: /var/log/rc/sddm.log and /var/log/sddm.log" \
+	"Try again with: sudo rc-service sddm start" > /run/serial-linux/issue
 rc-service agetty.tty1 start
+chvt 1 2>/dev/null

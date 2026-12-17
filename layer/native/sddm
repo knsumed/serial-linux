@@ -15,6 +15,7 @@ retry="TERM/30/KILL/5"
 # Seconds to wait for the graphics driver, and for the login screen to show.
 : "${SDDM_GPU_WAIT:=20}"
 : "${SDDM_FALLBACK_AFTER:=120}"
+: "${SDDM_FALLBACK_LIMIT:=300}"
 
 depend() {
 	need localmount dbus elogind
@@ -38,6 +39,7 @@ gpu_ready() {
 
 start_pre() {
 	checkpath -d -m 0755 /var/log/rc
+	rm -f /run/serial-linux/issue   # a note left by an earlier fallback
 	if [ -r /etc/sysconfig/sddm ]; then set -a; . /etc/sysconfig/sddm; set +a; fi
 	i=0
 	while ! gpu_ready && [ "$i" -lt $((SDDM_GPU_WAIT * 2)) ]; do
@@ -48,6 +50,6 @@ start_pre() {
 
 start_post() {
 	# text login on tty1 if the login screen never shows
-	setsid -f /usr/libexec/serial-openrc/sddm-fallback "$SDDM_FALLBACK_AFTER" </dev/null >/dev/null 2>&1
+	setsid -f /usr/libexec/serial-openrc/sddm-fallback "$SDDM_FALLBACK_AFTER" "$SDDM_FALLBACK_LIMIT" </dev/null >/dev/null 2>&1
 	return 0
 }

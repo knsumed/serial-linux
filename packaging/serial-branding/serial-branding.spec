@@ -1,5 +1,5 @@
 Name:           serial-branding
-Version:        0.3.0
+Version:        0.3.1
 Release:        1%{?dist}
 Summary:        Serial Linux colours, logos and login banner
 
@@ -83,16 +83,20 @@ install -m 644 kde/kdeglobals %{buildroot}%{_sysconfdir}/xdg/kdeglobals
 %post
 if [ "$1" -eq 1 ]; then
     rc-update -q add vt-palette boot >/dev/null 2>&1 || :
-    # Show our banner instead of /etc/issue on the virtual consoles.
-    if ! grep -q '^agetty_options=' %{_sysconfdir}/conf.d/agetty 2>/dev/null; then
-        echo 'agetty_options="--issue-file %{_datadir}/serial-linux/issue"' >> %{_sysconfdir}/conf.d/agetty
-    fi
+fi
+# Show our banner instead of /etc/issue on the virtual consoles, followed by
+# /run/serial-linux/issue when something has a note for the login prompt
+# (the sddm fallback does). agetty skips a file that does not exist.
+if grep -q '^agetty_options="--issue-file %{_datadir}/serial-linux/issue"$' %{_sysconfdir}/conf.d/agetty 2>/dev/null; then
+    sed -i 's|^agetty_options="--issue-file %{_datadir}/serial-linux/issue"$|agetty_options="--issue-file %{_datadir}/serial-linux/issue:/run/serial-linux/issue"|' %{_sysconfdir}/conf.d/agetty
+elif ! grep -q '^agetty_options=' %{_sysconfdir}/conf.d/agetty 2>/dev/null; then
+    echo 'agetty_options="--issue-file %{_datadir}/serial-linux/issue:/run/serial-linux/issue"' >> %{_sysconfdir}/conf.d/agetty
 fi
 
 %preun
 if [ "$1" -eq 0 ]; then
     rc-update -q -a del vt-palette >/dev/null 2>&1 || :
-    sed -i '\|^agetty_options="--issue-file %{_datadir}/serial-linux/issue"$|d' %{_sysconfdir}/conf.d/agetty 2>/dev/null || :
+    sed -i '\|^agetty_options="--issue-file %{_datadir}/serial-linux/issue\(:/run/serial-linux/issue\)\{0,1\}"$|d' %{_sysconfdir}/conf.d/agetty 2>/dev/null || :
 fi
 
 %files
@@ -117,6 +121,10 @@ fi
 %config(noreplace) %{_sysconfdir}/xdg/kdeglobals
 
 %changelog
+* Thu Dec 17 2026 Serial Linux <noreply@serial-linux.invalid> - 0.3.1-1
+- Console banner also shows /run/serial-linux/issue (notes such as the
+  graphical login fallback)
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.3.0-1
 - KDE Plasma colour scheme, wallpaper and global theme
 

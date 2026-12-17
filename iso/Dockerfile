@@ -9,6 +9,9 @@ RUN dnf -y ${DNF_OPTS} install kernel-core kernel-modules dracut dracut-live sys
         shadow-utils passwd sudo kbd less iproute procps-ng hostname which tar vim-minimal fastfetch \
         e2fsprogs btrfs-progs dosfstools python3 dnf5 rpm \
         NetworkManager NetworkManager-wifi NetworkManager-tui wpa_supplicant linux-firmware \
+        iwlwifi-mvm-firmware iwlwifi-mld-firmware iwlwifi-dvm-firmware atheros-firmware \
+        brcmfmac-firmware mediatek-firmware mt7xxx-firmware realtek-firmware \
+        amd-gpu-firmware intel-gpu-firmware nvidia-gpu-firmware \
         serial-openrc-layer serial-branding && dnf clean all && rm -rf /var/cache/libdnf5 /var/cache/dnf
 COPY installer/serial-install installer/serial-install-backend /usr/bin/
 COPY desktops/catalogue.tsv /usr/share/serial-linux/desktops.tsv

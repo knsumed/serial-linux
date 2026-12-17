@@ -58,8 +58,9 @@
       <li class="yes">An installed KDE Plasma system boots to the login screen and the desktop under OpenRC</li>
       <li class="yes">Sound (PipeWire) and Bluetooth work; every enabled service is checked one by one</li>
       <li class="yes">No systemd process runs; packages that need systemd (systemd-resolved, systemd-networkd) are kept out</li>
-      <li class="no">Never run on real hardware; Secure Boot is not supported</li>
-      <li class="no">No power profiles in Plasma yet; scheduled jobs (systemd timers) do not run; x86_64 only so far</li>
+      <li class="yes">Power profiles in Plasma, and System Settings can set the hostname, keyboard and time zone</li>
+      <li class="yes">Runs KDE on one real laptop (Intel and NVIDIA graphics); the next image carries the graphics, Wi-Fi and Bluetooth firmware it needed</li>
+      <li class="no">Secure Boot is not supported; scheduled jobs (systemd timers) do not run; automatic time sync cannot be switched from System Settings; x86_64 only so far</li>
     </ul>
     <p><a href="openrc.html">How OpenRC was put on Fedora →</a></p>
       </main>

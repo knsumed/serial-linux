@@ -208,6 +208,11 @@ def checks(vm, a):
     expect("NetworkManager has a connection",
            "for i in $(seq 30); do nmcli -t -f STATE general | grep -q '^connected' && break; sleep 2; done; nmcli -t -f STATE general | grep -q '^connected'",
            timeout=100)
+    expect("hostnamed answers on the bus (System Settings)",
+           "dbus-send --system --print-reply=literal --dest=org.freedesktop.hostname1 /org/freedesktop/hostname1 "
+           "org.freedesktop.DBus.Properties.Get string:org.freedesktop.hostname1 string:StaticHostname | grep -q serial")
+    expect("timedated knows the time zone", "timedatectl show -p Timezone --value", "Europe/Paris")
+    expect("localed knows the keymap", "localectl status | grep -q 'Keymap'")
     expect("sudo works for wheel", "echo lain | sudo -S -p '' id -u", "0")
 
     if a.graphical:
@@ -234,7 +239,12 @@ def checks(vm, a):
         diag(vm)
 
     print("--- shutdown")
-    vm.send("echo lain | sudo -S -p '' poweroff\n")
+    if a.graphical:
+        # what Plasma's "Shut Down" does: ask logind, from the active session
+        # (the console login on that tty; the serial one is on no seat)
+        vm.type("/usr/libexec/elogind-tools/loginctl poweroff\n")
+    else:
+        vm.send("echo lain | sudo -S -p '' poweroff\n")
     try:
         vm.proc.wait(timeout=300)
         ok("poweroff turns the machine off")

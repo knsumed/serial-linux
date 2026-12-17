@@ -45,6 +45,7 @@ class VM:
             "-qmp", "unix:%s,server=on,wait=off" % self.qmp_path,
         ]
         self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        os.makedirs(OUT, exist_ok=True)
         self.logf = open(os.path.join(OUT, "serial.log"), "wb")
         self.ser = self._connect(self.ser_path)
         self.qmp = self._connect(self.qmp_path)

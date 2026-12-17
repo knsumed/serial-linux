@@ -8,6 +8,7 @@
 # IMAGE is a Fedora image to run in (default the Fedora 45 base image).
 # DOCKER_RUN_ARGS passes extra flags to docker run (proxy, network).
 # DNF_OPTS passes extra options to the installer's dnf.
+# FIRMWARE=efi installs for UEFI; GRAPHICS picks the driver set (default vm).
 # The accounts are test accounts (lain:lain, root:root). Never ship this image.
 
 set -eu
@@ -24,8 +25,8 @@ cat > "$out/answers.json" <<EOF
   "keyboard": "us", "language": "en_US.UTF-8", "timezone": "Europe/Paris",
   "disk": "@DISK@", "partitioning": "auto", "snapshots": "yes", "swap": "file",
   "hostname": "serial", "root_password": "root", "user": "lain", "user_password": "lain", "user_admin": "yes",
-  "desktop": "$desktop", "graphics": "vm", "browser": "none", "devtools": "no",
-  "repo": "/src/out/repo", "releasever": "45", "firmware": "bios", "console": "ttyS0", "dnf_opts": [${opts%,}]
+  "desktop": "$desktop", "graphics": "${GRAPHICS:-vm}", "browser": "none", "devtools": "no",
+  "repo": "/src/out/repo", "releasever": "45", "firmware": "${FIRMWARE:-bios}", "console": "ttyS0", "dnf_opts": [${opts%,}]
 }
 EOF
 

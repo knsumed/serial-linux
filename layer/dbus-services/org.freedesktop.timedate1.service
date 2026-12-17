@@ -1,0 +1,7 @@
+# Serial Linux: systemd-timedated answers on the bus without systemd as PID 1.
+# Fedora's file under /usr/share says Exec=/bin/false (systemd starts it);
+# files in /usr/local/share take precedence for dbus-daemon.
+[D-BUS Service]
+Name=org.freedesktop.timedate1
+Exec=/usr/lib/systemd/systemd-timedated
+User=root

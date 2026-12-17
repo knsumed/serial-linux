@@ -61,6 +61,11 @@ for s in pipewire wireplumber pipewire-pulse; do
 done
 install -d %{buildroot}%{_sysconfdir}/dnf/libdnf5.conf.d
 install -m 644 dnf/50-serial-openrc.conf %{buildroot}%{_sysconfdir}/dnf/libdnf5.conf.d/
+# systemd starts hostnamed, localed and timedated on demand; Fedora's D-Bus
+# files say Exec=/bin/false. These, in the directory dbus-daemon reads
+# first, start them directly (System Settings: hostname, region, time).
+install -d %{buildroot}%{_prefix}/local/share/dbus-1/system-services
+install -m 644 dbus-services/*.service %{buildroot}%{_prefix}/local/share/dbus-1/system-services/
 install -d %{buildroot}%{_prefix}/lib/dracut/modules.d
 cp -a dracut/99serial-openrc %{buildroot}%{_prefix}/lib/dracut/modules.d/
 
@@ -132,12 +137,15 @@ fi
 %{_sysconfdir}/init.d/udev-settle
 %{_sysconfdir}/init.d/tmpfiles-dev
 %{_sysconfdir}/init.d/tmpfiles-setup
+%{_prefix}/local/share/dbus-1/system-services/org.freedesktop.*.service
 
 %changelog
 * Thu Dec 17 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.3-1
 - Translated services that run as their own user (sssd-kcm) get a log file
   they can write; they failed with "Permission denied" before
 - dnf keeps out systemd-resolved and systemd-networkd, which need systemd
+- hostnamed, localed and timedated start on D-Bus demand: System Settings
+  can set the hostname, keyboard, locale and time zone again
 - sddm waits for the real graphics driver instead of starting on the
   firmware framebuffer, which goes black when the driver takes over
 - If no login screen or session is up two minutes after sddm started,

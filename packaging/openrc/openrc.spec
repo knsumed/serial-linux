@@ -1,6 +1,6 @@
 Name:           openrc
 Version:        0.64.3
-Release:        3%{?dist}
+Release:        4%{?dist}
 Summary:        Dependency-based init system
 
 License:        BSD-2-Clause
@@ -12,6 +12,9 @@ Patch0:         openrc-init-fifo-after-sysinit.patch
 # notify=socket:ready binds a socket that is never removed, so a service
 # using it starts once and then fails with "Address already in use".
 Patch1:         openrc-notify-socket-stale.patch
+# pam_openrc printed "Caching service dependencies" and every user service
+# start on the login terminal. The "quiet" option keeps those to the log.
+Patch2:         openrc-pam-quiet.patch
 
 BuildRequires:  gcc
 BuildRequires:  meson
@@ -104,6 +107,9 @@ mkdir -p %{buildroot}%{_sysconfdir}/local.d
 %{_mandir}/man3/*
 
 %changelog
+* Thu Dec 17 2026 Serial Linux <noreply@serial-linux.invalid> - 0.64.3-4
+- pam_openrc: "quiet" option hides service start messages at login
+
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.64.3-3
 - Remove the stale readiness socket so notify services can start again
 

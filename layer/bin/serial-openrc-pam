@@ -10,7 +10,7 @@
 
 set -eu
 profile=/etc/authselect/custom/serial
-line='-session    optional                                     pam_openrc.so'
+line='-session    optional                                     pam_openrc.so quiet'
 
 current() { authselect current --raw 2>/dev/null || :; }
 

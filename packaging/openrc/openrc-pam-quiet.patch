@@ -1,0 +1,39 @@
+--- a/src/pam_openrc/pam_openrc.c	2026-12-17 20:13:06.567509651 +0000
++++ b/src/pam_openrc/pam_openrc.c	2026-12-17 20:13:15.834954519 +0000
+@@ -39,6 +39,9 @@
+ 	return ret;
+ }
+ 
++/* "quiet" option: hide the service start messages on the login terminal */
++static bool quiet_info;
++
+ static int
+ exec_openrc(pam_handle_t *pamh, bool opening, bool quiet)
+ {
+@@ -60,6 +63,8 @@
+ 	if (quiet) {
+ 		setenv("EINFO_QUIET", "yes", true);
+ 		setenv("EERROR_QUIET", "yes", true);
++	} else if (quiet_info) {
++		setenv("EINFO_QUIET", "yes", true);
+ 	}
+ 
+ 	if (pam_get_item(pamh, PAM_SERVICE, (const void **)&session) != PAM_SUCCESS) {
+@@ -157,12 +162,15 @@
+ 	free(svc_name);
+ 	free(script);
+ 	unsetenv("EINFO_LOG");
++	if (quiet_info && !quiet)
++		unsetenv("EINFO_QUIET");
+ 	return ret;
+ }
+ 
+ PAM_EXTERN int pam_sm_open_session(pam_handle_t *pamh, int flags, int argc, const char **argv) {
+-	(void) argc;
+-	(void) argv;
++	for (int i = 0; i < argc; i++)
++		if (strcmp(argv[i], "quiet") == 0)
++			quiet_info = true;
+ 
+ 	return exec_openrc(pamh, true, flags & PAM_SILENT);
+ }

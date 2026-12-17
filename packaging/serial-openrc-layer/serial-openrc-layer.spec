@@ -8,7 +8,7 @@ URL:            https://github.com/knsumed/serial-linux
 Source0:        %{name}-%{version}.tar.gz
 BuildArch:      noarch
 
-Requires:       openrc
+Requires:       openrc >= 0.64.3-4
 Requires:       util-linux
 # OpenRC's hostname service calls it
 Requires:       hostname
@@ -142,6 +142,8 @@ fi
   firmware framebuffer, which goes black when the driver takes over
 - If no login screen or session is up two minutes after sddm started,
   tty1 gets a text login with a note on where the logs are
+- Login no longer prints "Caching service dependencies" and the user
+  service starts (pam_openrc quiet, needs openrc 0.64.3-4)
 
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.2-1
 - udev runs under the name "udevd", no systemd in the process list

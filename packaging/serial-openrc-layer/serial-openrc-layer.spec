@@ -58,6 +58,8 @@ install -m 644 pam/openrc-user %{buildroot}%{_sysconfdir}/pam.d/openrc-user
 for s in pipewire wireplumber pipewire-pulse; do
     ln -s %{_sysconfdir}/user/init.d/$s %{buildroot}%{_sysconfdir}/skel/.config/rc/runlevels/default/$s
 done
+install -d %{buildroot}%{_sysconfdir}/dnf/libdnf5.conf.d
+install -m 644 dnf/50-serial-openrc.conf %{buildroot}%{_sysconfdir}/dnf/libdnf5.conf.d/
 install -d %{buildroot}%{_prefix}/lib/dracut/modules.d
 cp -a dracut/99serial-openrc %{buildroot}%{_prefix}/lib/dracut/modules.d/
 
@@ -121,6 +123,7 @@ fi
 %config(noreplace) %{_sysconfdir}/pam.d/openrc-user
 %{_sysconfdir}/skel/.config/rc
 %{_prefix}/lib/dracut/modules.d/99serial-openrc
+%config(noreplace) %{_sysconfdir}/dnf/libdnf5.conf.d/50-serial-openrc.conf
 %{_sysconfdir}/init.d/dbus
 %{_sysconfdir}/init.d/machine-id
 %{_sysconfdir}/init.d/udev
@@ -133,6 +136,7 @@ fi
 * Thu Dec 17 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.3-1
 - Translated services that run as their own user (sssd-kcm) get a log file
   they can write; they failed with "Permission denied" before
+- dnf keeps out systemd-resolved and systemd-networkd, which need systemd
 
 * Tue Dec 15 2026 Serial Linux <noreply@serial-linux.invalid> - 0.5.2-1
 - udev runs under the name "udevd", no systemd in the process list

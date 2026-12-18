@@ -5,7 +5,8 @@
 
 Takes the boot menu's second entry (boot messages on the serial console),
 waits for OpenRC there, then for the installer to appear on the first
-console, and takes pictures of both.
+console, and takes pictures of both. Then logs in as root on the second
+console and checks that the wired network (an Intel e1000e card) is up.
 """
 import json, os, re, socket, subprocess, sys, tempfile, time
 
@@ -19,7 +20,7 @@ def main():
     accel = "kvm" if os.access("/dev/kvm", os.W_OK) else "tcg,thread=multi"
     proc = subprocess.Popen([
         "qemu-system-x86_64", "-accel", accel, "-cpu", "SandyBridge", "-smp", "4", "-m", "3072",
-        "-cdrom", iso, "-boot", "d", "-display", "none", "-vga", "std", "-nic", "none",
+        "-cdrom", iso, "-boot", "d", "-display", "none", "-vga", "std", "-nic", "user,model=e1000e",
         "-serial", "unix:%s/serial,server=on,wait=off" % d, "-qmp", "unix:%s/qmp,server=on,wait=off" % d])
 
     def connect(name):
@@ -98,6 +99,26 @@ def main():
             time.sleep(9)
         check("the installer is on the first console", shown)
         shot("iso-installer.png")
+
+        # Wired network: log in on tty2 and have it report NetworkManager's state.
+        def typ(text):
+            shifted = {">": "dot", "|": "backslash", "_": "minus", ":": "semicolon"}
+            plain = {" ": "spc", "\n": "ret", "-": "minus", "/": "slash", ".": "dot", ",": "comma"}
+            for ch in text:
+                if ch in shifted:
+                    keys = [{"type": "qcode", "data": "shift"}, {"type": "qcode", "data": shifted[ch]}]
+                else:
+                    keys = [{"type": "qcode", "data": plain.get(ch, ch)}]
+                cmd("send-key", keys=keys); time.sleep(0.08)
+        cmd("send-key", keys=[{"type": "qcode", "data": k} for k in ("ctrl", "alt", "f2")]); time.sleep(3)
+        typ("root\n"); time.sleep(8)
+        net = False
+        for _ in range(12):
+            typ("nmcli -t -f state,connectivity general >/dev/ttyS0\n")
+            if wait(r"\nconnected:full", 20):
+                net = True
+                break
+        check("the wired network is connected (NetworkManager)", net)
     finally:
         open(os.path.join(shots or d, "serial.log"), "wb").write(log)
         proc.kill()

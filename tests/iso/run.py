@@ -105,13 +105,24 @@ def main():
             shifted = {">": "dot", "|": "backslash", "_": "minus", ":": "semicolon"}
             plain = {" ": "spc", "\n": "ret", "-": "minus", "/": "slash", ".": "dot", ",": "comma"}
             for ch in text:
-                if ch in shifted:
-                    keys = [{"type": "qcode", "data": "shift"}, {"type": "qcode", "data": shifted[ch]}]
+                if ch in shifted or ch.isupper():
+                    keys = [{"type": "qcode", "data": "shift"},
+                            {"type": "qcode", "data": shifted.get(ch, ch.lower())}]
                 else:
                     keys = [{"type": "qcode", "data": plain.get(ch, ch)}]
                 cmd("send-key", keys=keys); time.sleep(0.08)
-        cmd("send-key", keys=[{"type": "qcode", "data": k} for k in ("ctrl", "alt", "f2")]); time.sleep(3)
-        typ("root\n"); time.sleep(8)
+        # Switch to tty2 and log in; keys typed while the installer still has
+        # the screen land in it, so check the shell answers before going on.
+        on_tty2 = False
+        for attempt in range(4):
+            cmd("send-key", keys=[{"type": "qcode", "data": "esc"}]); time.sleep(2)
+            cmd("send-key", keys=[{"type": "qcode", "data": k} for k in ("ctrl", "alt", "f2")]); time.sleep(5)
+            typ("root\n"); time.sleep(10)
+            typ("echo tty2-shell-%d >/dev/ttyS0\n" % attempt)
+            if wait(r"tty2-shell-%d" % attempt, 30):
+                on_tty2 = True
+                break
+        check("a root shell answers on the second console", on_tty2)
         net = False
         for _ in range(12):
             typ("nmcli -t -f state,connectivity general >/dev/ttyS0\n")
@@ -119,6 +130,7 @@ def main():
                 net = True
                 break
         check("the wired network is connected (NetworkManager)", net)
+        shot("iso-tty2-network.png")
     finally:
         open(os.path.join(shots or d, "serial.log"), "wb").write(log)
         proc.kill()

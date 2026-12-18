@@ -40,7 +40,8 @@ for spec in packaging/${1:-*}/*.spec; do
     # packages built earlier (elogind-devel for polkit) count as build deps
     [ -d out/repo/repodata ] || createrepo_c -q out/repo
     dnf -q -y --repofrompath=serial-built,"$PWD/out/repo" --setopt=serial-built.gpgcheck=0 \
-        builddep "$spec" >/dev/null 2>&1 || :
+        --setopt=serial-built.metadata_expire=0 \
+        builddep "$spec" >"$top/builddep.log" 2>&1 || { cat "$top/builddep.log" >&2; exit 1; }
     rpmbuild -bb --define "_topdir $top" "$spec"
     find "$top/RPMS" -name '*.rpm' -exec cp {} out/repo/ \;
     createrepo_c -q out/repo

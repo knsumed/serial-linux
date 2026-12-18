@@ -250,7 +250,8 @@ def checks(vm, a):
         # the active session (the console login on that tty; the serial one
         # is on no seat). The call is put in a script: type() has no shift.
         vm.run("printf '%s\\n' 'dbus-send --system --print-reply --dest=org.freedesktop.login1 "
-               "/org/freedesktop/login1 org.freedesktop.login1.Manager.PowerOff boolean:true' > /tmp/plasma-poweroff", 30)
+               "/org/freedesktop/login1 org.freedesktop.login1.Manager.PowerOff boolean:true "
+               ">/tmp/plasma-poweroff.out 2>&1' > /tmp/plasma-poweroff", 30)
         vm.type("sh /tmp/plasma-poweroff\n")
     else:
         vm.send("echo lain | sudo -S -p '' poweroff\n")
@@ -259,6 +260,11 @@ def checks(vm, a):
         ok("poweroff turns the machine off")
     except subprocess.TimeoutExpired:
         no("poweroff did not turn the machine off")
+        loginctl = "/usr/libexec/elogind-tools/loginctl"
+        rc, out = vm.run("cat /tmp/plasma-poweroff.out; for s in $(%s list-sessions --no-legend | awk '{print $1}'); do "
+                         "%s show-session $s -p Id -p Name -p Class -p Active -p VTNr -p State | tr '\\n' ' '; echo; done; "
+                         "echo lain | sudo -S -p '' fgconsole" % (loginctl, loginctl), 60)
+        print(out, flush=True)
 
 
 def diag(vm):

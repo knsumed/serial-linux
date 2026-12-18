@@ -10,7 +10,7 @@
 
 set -eu
 cd "$(dirname "$0")/.."
-version=${1:-0.2-alpha}
+version=${1:-0.3-alpha}
 label=SERIAL_LIVE
 out=out/iso
 img=serial-iso:rootfs

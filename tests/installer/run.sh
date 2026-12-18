@@ -93,5 +93,19 @@ PY
 then echo "ok   answers file is right and private"; else echo "FAIL answers file"; fail=1; fi
 
 tmux kill-session -t "$s" 2>/dev/null
+
+# The network comes up after the installer has started (DHCP is slower than
+# the autologin): the installer notices without a key being pressed.
+rm -f "$tmp/online"
+tmux new-session -d -s "$s" -x 100 -y 32 \
+    "SERIAL_INSTALL_ONLINE_FILE=$tmp/online SERIAL_INSTALL_DISKS=/dev/testdisk TERM=xterm-256color python3 installer/serial-install --dry-run --config $tmp/late.json; sleep 2"
+expect "Configure each entry, then choose Install."
+keys Up Up
+expect "No internet connection."
+touch "$tmp/online"
+if expect "Internet connection:  Connected"; then
+    screen | grep -qF "No internet connection." && { echo "FAIL still says no internet connection"; fail=1; }
+fi
+tmux kill-session -t "$s" 2>/dev/null
 [ $fail = 0 ] && echo "installer checks passed"
 exit $fail

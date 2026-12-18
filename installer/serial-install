@@ -113,6 +113,8 @@ def desktops():
 def online():
     if os.environ.get("SERIAL_INSTALL_ASSUME_ONLINE"):   # for tests
         return True
+    if os.environ.get("SERIAL_INSTALL_ONLINE_FILE"):     # for tests: online once it exists
+        return os.path.exists(os.environ["SERIAL_INSTALL_ONLINE_FILE"])
     if shutil.which("nmcli"):
         state = read_lines(["nmcli", "-t", "-f", "STATE", "general"])
         return bool(state) and state[0].startswith("connected")
@@ -257,6 +259,7 @@ class Installer:
 
     def problems(self):
         c, out = self.cfg, []
+        self.net = online()
         if not self.net:
             out.append("No internet connection.")
         if not c["disk"]:
@@ -310,7 +313,15 @@ class Installer:
             for n, line in enumerate(self.wrap(self.info(self.rows[cur][0]), w - left - 9)[:h - 11]):
                 self.put(6 + n, left + 3, line)
             self.scr.refresh()
+            # The installer starts while the network is still coming up (a
+            # router takes a few seconds to answer DHCP): look again every
+            # two seconds instead of keeping the state from the start.
+            self.scr.timeout(2000)
             k = self.scr.getch()
+            self.scr.timeout(-1)
+            if k == -1:
+                self.net = online()
+                continue
             if k in (curses.KEY_UP, ord("k")):
                 self.pos = (self.pos - 1) % len(selectable)
             elif k in (curses.KEY_DOWN, ord("j")):

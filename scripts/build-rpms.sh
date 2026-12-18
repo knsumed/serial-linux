@@ -26,17 +26,24 @@ fetch elogind-255.27.tar.gz \
     https://distfiles.gentoo.org/distfiles/52/elogind-255.27.tar.gz \
     1ef0dffaad77e8d8ded047895fc5e60b7ab5cf7137d356cebd821cc5a0d566c9
 
+fetch polkit-127.tar.gz \
+    https://github.com/polkit-org/polkit/archive/refs/tags/127.tar.gz \
+    https://github.com/polkit-org/polkit/archive/refs/tags/127.tar.gz \
+    9b7bc16f086479dcc626c575976568ba4a85d34297a750d8ab3d2e57f6d8b988
+
 # Build one package with: scripts/build-rpms.sh NAME
 # shellcheck disable=SC2231  # the default has to stay a glob
 for spec in packaging/${1:-*}/*.spec; do
     dir=$(dirname "$spec")
     find "$dir" -maxdepth 1 -type f ! -name '*.spec' -exec cp {} "$top/SOURCES/" \;
     if [ -x "$dir/mksource.sh" ]; then "$dir/mksource.sh" "$top/SOURCES"; fi
-    dnf -q -y builddep "$spec" >/dev/null 2>&1 || :
+    # packages built earlier (elogind-devel for polkit) count as build deps
+    [ -d out/repo/repodata ] || createrepo_c -q out/repo
+    dnf -q -y --repofrompath=serial-built,"$PWD/out/repo" --setopt=serial-built.gpgcheck=0 \
+        builddep "$spec" >/dev/null 2>&1 || :
     rpmbuild -bb --define "_topdir $top" "$spec"
+    find "$top/RPMS" -name '*.rpm' -exec cp {} out/repo/ \;
+    createrepo_c -q out/repo
 done
-
-find "$top/RPMS" -name '*.rpm' -exec cp {} out/repo/ \;
-createrepo_c -q out/repo
 rm -rf "$top"
 ls -1 out/repo/*.rpm

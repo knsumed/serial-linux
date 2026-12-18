@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Screenshots — Serial Linux</title>
+  <meta name="description" content="Serial Linux is Fedora with OpenRC instead of systemd.">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <div class="window">
+    <div class="titlebar">
+      <span class="icon" aria-hidden="true"></span>
+      <span class="title">Screenshots — Serial Linux</span>
+      <span class="caption" aria-hidden="true"><span>&#x2013;</span><span>&#x25A1;</span><span class="close">&#x2715;</span></span>
+    </div>
+    <div class="client">
+      <nav class="commands" aria-label="Pages">
+        <a href="index.html">Home</a>
+        <a href="openrc.html">How it works</a>
+        <a href="screenshots.html" aria-current="page">Screenshots</a>
+        <a href="https://github.com/knsumed/serial-linux">GitHub</a>
+      </nav>
+      <p class="address">Serial Linux &#x25B8; <b>Screenshots</b></p>
+      <main>
+    <h1>Screenshots</h1>
+    <p class="lead">Taken from a virtual machine running Serial Linux under OpenRC.</p>
+    <figure><img src="assets/grub.jpg" alt="Boot menu with four entries on the left and a portrait on the right" width="1280" height="800" loading="lazy">
+      <figcaption>Boot menu</figcaption></figure>
+    <figure><img src="assets/login.jpg" alt="Login screen with a panel for user name and password" width="1280" height="800" loading="lazy">
+      <figcaption>Login screen (SDDM)</figcaption></figure>
+    <figure><img src="assets/desktop.jpg" alt="An empty i3 session showing the wallpaper" width="1280" height="800" loading="lazy">
+      <figcaption>An i3 session with the default wallpaper</figcaption></figure>
+    <figure><img src="assets/installer.jpg" alt="Console installer: a list of settings on the left, an info panel on the right" width="1280" height="886" loading="lazy">
+      <figcaption>The installer menu</figcaption></figure>
+      </main>
+      <div class="statusbar">Not affiliated with the Fedora Project or Red Hat. Code under GPL-3.0-or-later.
+        The artwork shows a character from <em>Serial Experiments Lain</em> and belongs to its rights holders.</div>
+    </div>
+  </div>
+  <div class="taskbar">
+    <a class="orb" href="index.html" aria-label="Home"></a>
+    <a class="task" href="index.html">Home</a>
+    <a class="task" href="openrc.html">How it works</a>
+    <a class="task" href="screenshots.html" aria-current="page">Screenshots</a>
+    <div class="tray" id="clock" aria-hidden="true"></div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById("clock");
+      function tick() {
+        var d = new Date();
+        el.innerHTML = d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) + "<br>" + d.toLocaleDateString();
+      }
+      tick(); setInterval(tick, 30000);
+    })();
+  </script>
+</body>
+</html>

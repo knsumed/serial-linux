@@ -1,0 +1,116 @@
+/* Serial Linux website, in the manner of a 2009 desktop: a glass window on a
+   wallpaper, a command bar, a taskbar. No images besides the wallpaper. */
+:root {
+  --ink: #1e1e1e;
+  --link: #0066cc;
+  --heading: #003399;
+  --muted: #5a5a5a;
+  --glass: rgba(168, 204, 240, 0.48);
+  --glass-edge: rgba(255, 255, 255, 0.75);
+  --frame: rgba(20, 50, 90, 0.75);
+  --bar-h: 42px;
+}
+* { box-sizing: border-box; }
+html { background: #2f6fd0; min-height: 100%; }
+body {
+  margin: 0; padding: clamp(10px, 4vh, 44px) clamp(8px, 4vw, 48px) calc(var(--bar-h) + 28px);
+  font: 15px/1.55 "Segoe UI", Tahoma, "Noto Sans", "DejaVu Sans", sans-serif;
+  color: var(--ink);
+}
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1;
+  background: url(assets/background.jpg) 70% center / cover no-repeat;
+}
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* ---- the window ---- */
+.window {
+  width: min(860px, 100%);
+  border: 1px solid var(--frame); border-radius: 8px;
+  background: linear-gradient(135deg, rgba(255,255,255,.35), rgba(255,255,255,.05) 30%, rgba(255,255,255,.18) 60%, rgba(255,255,255,.04)), var(--glass);
+  box-shadow: 0 0 0 1px var(--glass-edge) inset, 0 14px 40px rgba(0, 0, 0, .5);
+  backdrop-filter: blur(9px) saturate(1.3); -webkit-backdrop-filter: blur(9px) saturate(1.3);
+  padding: 0 7px 7px;
+}
+.titlebar { display: flex; align-items: center; gap: 8px; height: 30px; padding-left: 4px; }
+.titlebar .icon { width: 16px; height: 16px; border-radius: 50%; flex: none;
+  background: radial-gradient(circle at 35% 30%, #d9f2ff, #3d8fe0 45%, #154a9c); box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.titlebar .title { flex: 1; font-size: 13px; color: #000; text-shadow: 0 0 6px #fff, 0 0 10px #fff, 0 0 14px #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.caption { display: flex; align-self: flex-start; border: 1px solid rgba(0,0,0,.45); border-top: 0; border-radius: 0 0 5px 5px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.5); }
+.caption span { width: 27px; height: 19px; display: grid; place-items: center; font: 700 11px/1 "Segoe UI", sans-serif; color: #fff; text-shadow: 0 0 2px #000;
+  background: linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.18) 45%, rgba(0,0,0,.12) 50%, rgba(255,255,255,.2)); border-left: 1px solid rgba(0,0,0,.35); }
+.caption span:first-child { border-left: 0; }
+.caption .close { width: 45px; background: linear-gradient(#f0a79a, #d4553f 45%, #b8200c 50%, #de6a3e); }
+
+.client { background: #fff; border: 1px solid rgba(0,0,0,.55); box-shadow: 0 0 0 1px rgba(255,255,255,.6); }
+
+/* command bar and address bar */
+.commands { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px 8px; border-bottom: 1px solid #a0afc3;
+  background: linear-gradient(#fafcfe, #e6f0fa 48%, #dce6f4 52%, #dde9f7); }
+.commands a { padding: 4px 11px; color: #1e395b; border: 1px solid transparent; border-radius: 3px; font-size: 14px; }
+.commands a:hover, .commands a[aria-current] { text-decoration: none; border-color: #a8d8eb;
+  background: linear-gradient(#fdfeff, #e8f6fd 48%, #cfeaf8 52%, #d9f0fc); box-shadow: 0 0 0 1px rgba(255,255,255,.8) inset; }
+.commands a[aria-current] { border-color: #7da2ce; font-weight: 600; }
+.address { margin: 0; padding: 6px 10px; font-size: 13px; color: #3c3c3c; background: #f1f5fb; border-bottom: 1px solid #d9e2ee; }
+.address b { font-weight: 400; color: #000; }
+
+main { padding: 18px clamp(16px, 4vw, 34px) 26px; }
+h1 { font-size: 26px; font-weight: 400; color: var(--heading); margin: 0 0 4px; }
+h2 { font-size: 17px; font-weight: 400; color: var(--heading); margin: 26px 0 6px; padding-bottom: 3px;
+  border-bottom: 1px solid; border-image: linear-gradient(90deg, #b5c7de, transparent) 1; }
+p, ul, ol { margin: 0 0 12px; }
+li { margin-bottom: 4px; }
+.lead { font-size: 17px; color: #000; }
+.muted { color: var(--muted); font-size: 13px; }
+code { font: 13px Consolas, "Lucida Console", "DejaVu Sans Mono", monospace; background: #f0f0f0; border: 1px solid #dadada; padding: 0 4px; border-radius: 2px; }
+
+.button { display: inline-block; padding: 6px 22px; min-width: 150px; text-align: center; color: #000; font-size: 15px;
+  border: 1px solid #707070; border-radius: 3px; box-shadow: 0 0 0 1px #fcfcfc inset;
+  background: linear-gradient(#f2f2f2, #ebebeb 48%, #dddddd 52%, #cfcfcf); }
+.button[aria-disabled="true"] { color: #838383; border-color: #adb2b5; background: #f4f4f4; cursor: default; }
+.download { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 16px 0 6px; padding: 12px 14px;
+  background: linear-gradient(#fffef2, #fdf7d4); border: 1px solid #e2c822; }
+
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding-left: 38px; margin-bottom: 12px; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 13px; font-weight: 700; color: #fff;
+  background: radial-gradient(circle at 35% 25%, #9fd0ff, #2f7fd6 50%, #14479a); box-shadow: 0 0 0 1px #0d3a80, 0 1px 2px rgba(0,0,0,.4); }
+.steps strong { color: var(--heading); font-weight: 600; }
+
+.status { list-style: none; padding: 0; }
+.status li { padding-left: 26px; position: relative; }
+.status li::before { position: absolute; left: 0; top: 3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; }
+.status .yes::before { content: "✓"; background: radial-gradient(circle at 35% 25%, #b6f08c, #3fa71a 55%, #1f7a08); box-shadow: 0 0 0 1px #1d6a0a; }
+.status .no::before { content: "–"; background: radial-gradient(circle at 35% 25%, #f2f2f2, #b9b9b9 55%, #8b8b8b); box-shadow: 0 0 0 1px #777; }
+
+figure { margin: 0 0 18px; padding: 6px; border: 1px solid #c9d3e0; background: #f6f9fc; }
+figure img { width: 100%; height: auto; display: block; border: 1px solid #8e9bb0; }
+figcaption { font-size: 13px; color: var(--muted); margin-top: 5px; text-align: center; }
+
+.statusbar { padding: 4px 10px; font-size: 12px; color: #3c3c3c; border-top: 1px solid #d9e2ee; background: #f1f5fb; }
+.statusbar a { color: #3c3c3c; text-decoration: underline; }
+
+/* ---- the taskbar ---- */
+.taskbar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--bar-h); display: flex; align-items: center; gap: 4px; padding: 0 6px 0 4px;
+  background: linear-gradient(rgba(255,255,255,.38), rgba(255,255,255,.10) 45%, rgba(0,0,0,.16) 50%, rgba(255,255,255,.05)), rgba(40, 80, 130, .62);
+  border-top: 1px solid rgba(255,255,255,.6); box-shadow: 0 -1px 0 rgba(0,0,0,.6);
+  backdrop-filter: blur(9px); -webkit-backdrop-filter: blur(9px); }
+.orb { width: 38px; height: 38px; border-radius: 50%; flex: none; margin-right: 6px; display: grid; place-items: center;
+  background: radial-gradient(circle at 50% 22%, #e4f6ff, #58b0f0 32%, #1c63b7 60%, #0c3e86);
+  box-shadow: 0 0 0 1px rgba(0,0,0,.6), 0 0 0 3px rgba(255,255,255,.22), 0 0 10px rgba(120,200,255,.8); }
+.orb::after { content: ""; width: 14px; height: 14px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 5px rgba(255,255,255,.9); }
+.taskbar a.task { height: 34px; padding: 0 12px; display: flex; align-items: center; color: #fff; font-size: 13px; text-shadow: 0 1px 2px #000;
+  border: 1px solid transparent; border-radius: 3px; white-space: nowrap; }
+.taskbar a.task:hover, .taskbar a.task[aria-current] { text-decoration: none; border-color: rgba(255,255,255,.55);
+  background: linear-gradient(rgba(255,255,255,.45), rgba(255,255,255,.14) 48%, rgba(255,255,255,.04) 52%, rgba(255,255,255,.2)); box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.tray { margin-left: auto; color: #fff; font-size: 12px; line-height: 1.25; text-align: center; text-shadow: 0 1px 2px #000; padding: 0 8px; }
+
+@media (max-width: 560px) {
+  .taskbar a.task:not([aria-current]) { display: none; }
+  .caption span:not(.close) { display: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .window, .taskbar { backdrop-filter: none; -webkit-backdrop-filter: none; background: #9fbfe3; }
+}

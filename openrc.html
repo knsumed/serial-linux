@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How it works — Serial Linux</title>
+  <meta name="description" content="Serial Linux is Fedora with OpenRC instead of systemd.">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <div class="window">
+    <div class="titlebar">
+      <span class="icon" aria-hidden="true"></span>
+      <span class="title">How it works — Serial Linux</span>
+      <span class="caption" aria-hidden="true"><span>&#x2013;</span><span>&#x25A1;</span><span class="close">&#x2715;</span></span>
+    </div>
+    <div class="client">
+      <nav class="commands" aria-label="Pages">
+        <a href="index.html">Home</a>
+        <a href="openrc.html" aria-current="page">How it works</a>
+        <a href="screenshots.html">Screenshots</a>
+        <a href="https://github.com/knsumed/serial-linux">GitHub</a>
+      </nav>
+      <p class="address">Serial Linux &#x25B8; <b>How it works</b></p>
+      <main>
+    <h1>OpenRC on Fedora</h1>
+    <p class="lead">Fedora is built around systemd. This is how Serial Linux runs it with OpenRC anyway.</p>
+    <p>The idea in one sentence: <strong>systemd stays installed, but it is never started.</strong> Too many
+      Fedora packages need its libraries and small tools to remove it, so it stays on the disk and OpenRC
+      takes its place as the first process.</p>
+
+    <ol class="steps">
+      <li><strong>OpenRC as a package.</strong> Fedora does not ship OpenRC, so it is packaged as an RPM,
+        with two fixes for bugs found while testing: power off and reboot did nothing, and some services
+        could only be started once.</li>
+      <li><strong>Two files change owner.</strong> <code>/usr/bin/init</code> points to
+        <code>openrc-init</code>, and <code>/usr/bin/systemctl</code> points to our own script. The originals
+        are kept aside, and the swap is redone automatically after every systemd update.</li>
+      <li><strong>A stand-in for systemctl.</strong> Fedora packages call <code>systemctl enable</code> or
+        <code>systemctl start</code> when they are installed. Our script understands those commands and
+        passes them to OpenRC, following Fedora's own list of what is enabled by default.</li>
+      <li><strong>Services are translated.</strong> Packages ship systemd unit files, not OpenRC scripts.
+        A translator turns each unit into an OpenRC script, and runs again whenever a package adds or
+        removes one. <code>dnf install openssh-server</code> simply gives a working service.</li>
+      <li><strong>The basics are written by hand.</strong> D-Bus, udev, temporary files, the machine id and
+        the login prompts have native OpenRC services.</li>
+      <li><strong>The early boot hands over.</strong> Fedora's initramfs uses systemd internally. A small
+        dracut module lets it keep doing so, then tells it to start OpenRC on the real system.</li>
+      <li><strong>elogind for sessions.</strong> Login screens and desktops expect systemd's login manager.
+        elogind is the same component as a standalone program; it is packaged too, and Fedora's login
+        configuration is pointed at it.</li>
+    </ol>
+
+    <h2>What does not work</h2>
+    <ul>
+      <li>systemd timers and socket activation. Scheduled jobs need another way to start. Sound
+        (PipeWire) does work, through OpenRC's own per-user services; Bluetooth is untested on real hardware.</li>
+      <li>The journal. <code>journalctl</code> has nothing to show; logs are plain files.</li>
+      <li>The sandboxing options of systemd units are dropped, so services run with fewer restrictions
+        than on Fedora.</li>
+      <li>SELinux is not supported.</li>
+    </ul>
+    <p>The full notes are in the
+      <a href="https://github.com/knsumed/serial-linux/blob/main/docs/openrc-layer.md">repository</a>.</p>
+      </main>
+      <div class="statusbar">Not affiliated with the Fedora Project or Red Hat. Code under GPL-3.0-or-later.
+        The artwork shows a character from <em>Serial Experiments Lain</em> and belongs to its rights holders.</div>
+    </div>
+  </div>
+  <div class="taskbar">
+    <a class="orb" href="index.html" aria-label="Home"></a>
+    <a class="task" href="index.html">Home</a>
+    <a class="task" href="openrc.html" aria-current="page">How it works</a>
+    <a class="task" href="screenshots.html">Screenshots</a>
+    <div class="tray" id="clock" aria-hidden="true"></div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById("clock");
+      function tick() {
+        var d = new Date();
+        el.innerHTML = d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) + "<br>" + d.toLocaleDateString();
+      }
+      tick(); setInterval(tick, 30000);
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Serial Linux — Fedora with OpenRC</title>
+  <meta name="description" content="Serial Linux is Fedora with OpenRC instead of systemd.">
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <div class="window">
+    <div class="titlebar">
+      <span class="icon" aria-hidden="true"></span>
+      <span class="title">Serial Linux — Fedora with OpenRC</span>
+      <span class="caption" aria-hidden="true"><span>&#x2013;</span><span>&#x25A1;</span><span class="close">&#x2715;</span></span>
+    </div>
+    <div class="client">
+      <nav class="commands" aria-label="Pages">
+        <a href="index.html" aria-current="page">Home</a>
+        <a href="openrc.html">How it works</a>
+        <a href="screenshots.html">Screenshots</a>
+        <a href="https://github.com/knsumed/serial-linux">GitHub</a>
+      </nav>
+      <p class="address">Serial Linux &#x25B8; <b>Home</b></p>
+      <main>
+    <h1>Serial Linux</h1>
+    <p class="lead">Fedora, with OpenRC instead of systemd.</p>
+    <p>Serial Linux is Fedora 45 underneath: the same packages, the same <code>dnf</code>, the same updates.
+      What changes is what starts the system. OpenRC boots the machine and runs the services, and a small
+      layer makes Fedora's packages work with it without being rebuilt.</p>
+
+    <div class="download">
+      <a class="button" id="dl-iso" href="https://github.com/knsumed/serial-linux/releases">Download the ISO</a>
+      <span class="muted"><span id="dl-version">0.3 alpha</span>, x86_64, about 850 MB ·
+        <a href="https://sourceforge.net/projects/serial-linux/files/">mirror (SourceForge)</a> ·
+        <a id="dl-sha" href="https://github.com/knsumed/serial-linux/releases">SHA-256</a> ·
+        <a id="dl-notes" href="https://github.com/knsumed/serial-linux/releases">release notes</a></span>
+    </div>
+    <script>
+      // The newest release's files, whatever the ISO is called (serial-linux-VERSION.iso).
+      // Without JavaScript or the API the links above lead to the release page.
+      fetch("https://api.github.com/repos/knsumed/serial-linux/releases?per_page=5")
+        .then(function (r) { return r.ok ? r.json() : []; })
+        .then(function (rels) {
+          var rel = rels.filter(function (x) { return !x.draft; })[0];
+          if (!rel) return;
+          rel.assets.forEach(function (a) {
+            if (/\.iso$/.test(a.name)) document.getElementById("dl-iso").href = a.browser_download_url;
+            if (/\.iso\.sha256$/.test(a.name)) document.getElementById("dl-sha").href = a.browser_download_url;
+          });
+          document.getElementById("dl-notes").href = rel.html_url;
+          document.getElementById("dl-version").textContent = rel.tag_name.replace(/^v/, "").replace("-", " ");
+        })
+        .catch(function () {});
+    </script>
+    <p class="muted"><strong>Alpha.</strong> Try it in a virtual machine or on a spare computer: it has run on one
+      real laptop so far, and the installer erases the whole disk you select. It boots on BIOS or UEFI with Secure Boot
+      off, and needs a network connection: packages are downloaded during the installation.
+      Version 1.0 “Present Day” is in development.</p>
+
+    <h2>What you get</h2>
+    <ul>
+      <li>OpenRC as the init system, on an unmodified Fedora package set.</li>
+      <li>An installer in the console that lets you pick a desktop: KDE Plasma by default, or Cinnamon,
+        Xfce, MATE, i3, bspwm or Sway.</li>
+      <li>One command for everyday things: <code>lain install</code>, <code>lain update</code>,
+        <code>lain start sshd</code>.</li>
+      <li>btrfs with snapshots, GRUB, and a theme from boot menu to desktop.</li>
+    </ul>
+
+    <h2>Where it stands</h2>
+    <ul class="status">
+      <li class="yes">The live image boots to the installer in a virtual machine, with BIOS and with UEFI</li>
+      <li class="yes">An installation started from the image runs from start to finish and the installed system boots (BIOS and UEFI)</li>
+      <li class="yes">An installed KDE Plasma system boots to the login screen and the desktop under OpenRC</li>
+      <li class="yes">Sound (PipeWire) and Bluetooth work; every enabled service is checked one by one</li>
+      <li class="yes">No systemd process runs; packages that need systemd (systemd-resolved, systemd-networkd) are kept out</li>
+      <li class="yes">Power profiles in Plasma, and System Settings can set the hostname, keyboard and time zone</li>
+      <li class="yes">Runs KDE on one real laptop (Intel and NVIDIA graphics); the next image carries the graphics, Wi-Fi and Bluetooth firmware it needed</li>
+      <li class="no">Secure Boot is not supported; scheduled jobs (systemd timers) do not run; automatic time sync cannot be switched from System Settings; x86_64 only so far</li>
+    </ul>
+    <p><a href="openrc.html">How OpenRC was put on Fedora →</a></p>
+      </main>
+      <div class="statusbar">Not affiliated with the Fedora Project or Red Hat. Code under GPL-3.0-or-later.
+        The artwork shows a character from <em>Serial Experiments Lain</em> and belongs to its rights holders.</div>
+    </div>
+  </div>
+  <div class="taskbar">
+    <a class="orb" href="index.html" aria-label="Home"></a>
+    <a class="task" href="index.html" aria-current="page">Home</a>
+    <a class="task" href="openrc.html">How it works</a>
+    <a class="task" href="screenshots.html">Screenshots</a>
+    <div class="tray" id="clock" aria-hidden="true"></div>
+  </div>
+  <script>
+    (function () {
+      var el = document.getElementById("clock");
+      function tick() {
+        var d = new Date();
+        el.innerHTML = d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) + "<br>" + d.toLocaleDateString();
+      }
+      tick(); setInterval(tick, 30000);
+    })();
+  </script>
+</body>
+</html>
